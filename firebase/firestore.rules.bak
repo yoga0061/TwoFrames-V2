@@ -1,0 +1,592 @@
+rules_version = '2';
+
+service cloud.firestore {
+  match /databases/{database}/documents {
+
+    // Helper functions
+    function signedIn() {
+      return request.auth != null;
+    }
+
+    function isMemberOf(coupleId) {
+      return signedIn() &&
+        exists(/databases/$(database)/documents/couples/$(coupleId)) &&
+        (request.auth.uid in get(/databases/$(database)/documents/couples/$(coupleId)).data.memberIds);
+    }
+
+    function isRoomMember(roomId) {
+      return signedIn() &&
+        exists(/databases/$(database)/documents/chat_rooms/$(roomId)) &&
+        (request.auth.uid in get(/databases/$(database)/documents/chat_rooms/$(roomId)).data.memberIds);
+    }
+
+    function isRoomAdmin(roomId) {
+      return isRoomMember(roomId) &&
+        exists(/databases/$(database)/documents/chat_room_members/$(roomId + '_' + request.auth.uid)) &&
+        get(/databases/$(database)/documents/chat_room_members/$(roomId + '_' + request.auth.uid)).data.role in ['owner', 'admin'];
+    }
+
+    function hasValidRoomInvite(code, roomId) {
+      return code is string &&
+        exists(/databases/$(database)/documents/chat_room_invites/$(code)) &&
+        get(/databases/$(database)/documents/chat_room_invites/$(code)).data.roomId == roomId &&
+        get(/databases/$(database)/documents/chat_room_invites/$(code)).data.active == true;
+    }
+
+    // ── Couple code lookup (exact code lookup only; prevents enumeration & hijacking) ──
+    match /coupleCodes/{code} {
+      allow get: if signedIn();
+      allow list: if false;
+      allow create: if signedIn() && request.resource.data.uid == request.auth.uid;
+      allow update: if signedIn() && (
+        resource.data.uid == request.auth.uid ||
+        (
+          resource.data.uid != request.auth.uid &&
+          resource.data.used != true &&
+          resource.data.active != false &&
+          request.resource.data.used == true &&
+          request.resource.data.active == false &&
+          request.resource.data.status == 'used' &&
+          request.resource.data.usedBy == request.auth.uid &&
+          request.resource.data.coupleId is string &&
+          request.resource.data.diff(resource.data).affectedKeys().hasOnly(['used', 'active', 'status', 'usedBy', 'usedAt', 'coupleId']) &&
+          existsAfter(/databases/$(database)/documents/couples/$(request.resource.data.coupleId)) &&
+          request.auth.uid in getAfter(/databases/$(database)/documents/couples/$(request.resource.data.coupleId)).data.memberIds &&
+          resource.data.uid in getAfter(/databases/$(database)/documents/couples/$(request.resource.data.coupleId)).data.memberIds
+        )
+      );
+      allow delete: if signedIn() && resource.data.uid == request.auth.uid;
+    }
+
+    // ── User profiles (no listing; prevents profile scraping & coupleId hijacking) ──
+    match /users/{userId} {
+      allow get: if signedIn() && (
+        request.auth.uid == userId ||
+        (resource.data.coupleId != null && isMemberOf(resource.data.coupleId)) ||
+        resource.data.coupleId == null
+      );
+      allow list: if false;
+      allow create: if signedIn() && request.auth.uid == userId;
+      allow update: if signedIn() && (
+        (
+          request.auth.uid == userId &&
+          (
+            !request.resource.data.diff(resource.data).affectedKeys().hasAny(['coupleId']) ||
+            (
+              resource.data.coupleId == null &&
+              request.resource.data.coupleId is string &&
+              existsAfter(/databases/$(database)/documents/couples/$(request.resource.data.coupleId)) &&
+              request.auth.uid in getAfter(/databases/$(database)/documents/couples/$(request.resource.data.coupleId)).data.memberIds
+            )
+          )
+        ) ||
+        (
+          resource.data.coupleId == null &&
+          request.resource.data.coupleId is string &&
+          request.resource.data.diff(resource.data).affectedKeys().hasOnly(['coupleId']) &&
+          existsAfter(/databases/$(database)/documents/couples/$(request.resource.data.coupleId)) &&
+          request.auth.uid in getAfter(/databases/$(database)/documents/couples/$(request.resource.data.coupleId)).data.memberIds &&
+          userId in getAfter(/databases/$(database)/documents/couples/$(request.resource.data.coupleId)).data.memberIds
+        )
+      );
+      allow delete: if signedIn() && request.auth.uid == userId;
+    }
+
+    // ── Couple rooms (exactly 2 distinct members; memberIds immutable after creation) ──
+    match /couples/{coupleId} {
+      allow read: if signedIn() && request.auth.uid in resource.data.memberIds;
+      allow create: if signedIn() &&
+        request.auth.uid in request.resource.data.memberIds &&
+        request.resource.data.memberIds.size() == 2 &&
+        request.resource.data.memberIds[0] != request.resource.data.memberIds[1];
+      allow update: if signedIn() &&
+        request.auth.uid in resource.data.memberIds &&
+        request.resource.data.memberIds == resource.data.memberIds;
+      allow delete: if false;
+    }
+
+    // ── Daily memories (owner-bound create, immutable author/coupleId, no deletion) ──
+    match /dailyMemories/{memoryId} {
+      allow read: if signedIn() && isMemberOf(resource.data.coupleId);
+      allow create: if signedIn() &&
+        isMemberOf(request.resource.data.coupleId) &&
+        request.resource.data.userId == request.auth.uid;
+      allow update: if signedIn() &&
+        isMemberOf(resource.data.coupleId) &&
+        request.resource.data.coupleId == resource.data.coupleId &&
+        request.resource.data.userId == resource.data.userId;
+      allow delete: if false;
+    }
+
+    // ── Moods (append-only, owner-bound) ──
+    match /moods/{moodId} {
+      allow read: if signedIn() && isMemberOf(resource.data.coupleId);
+      allow create: if signedIn() &&
+        isMemberOf(request.resource.data.coupleId) &&
+        request.resource.data.userId == request.auth.uid;
+      allow update, delete: if false;
+    }
+
+    // ── Future messages (owner-bound create, immutable sender/coupleId) ──
+    match /futureMessages/{messageId} {
+      allow read: if signedIn() && isMemberOf(resource.data.coupleId);
+      allow create: if signedIn() &&
+        isMemberOf(request.resource.data.coupleId) &&
+        request.resource.data.senderId == request.auth.uid;
+      allow update: if signedIn() &&
+        isMemberOf(resource.data.coupleId) &&
+        request.resource.data.coupleId == resource.data.coupleId &&
+        request.resource.data.senderId == resource.data.senderId;
+      allow delete: if false;
+    }
+
+    // ── Couple playlists ──
+    match /couplePlaylist/{coupleId} {
+      allow read, write: if signedIn() && isMemberOf(coupleId);
+    }
+
+    // ── PlayZone Games (multiplayer turn & anti-duplicate XP locks, no deletion) ──
+    match /playzoneGames/{gameId} {
+      allow read: if signedIn() && isMemberOf(resource.data.coupleId);
+      allow create: if signedIn() &&
+        isMemberOf(request.resource.data.coupleId) &&
+        request.resource.data.createdBy == request.auth.uid;
+      allow update: if signedIn() &&
+        isMemberOf(resource.data.coupleId) &&
+        request.resource.data.coupleId == resource.data.coupleId &&
+        request.resource.data.gameType == resource.data.gameType &&
+        request.resource.data.createdBy == resource.data.createdBy &&
+        !(resource.data.xpAwarded == true && request.resource.data.xpAwarded == false) &&
+        (
+          resource.data.gameType != 'tic_tac_toe' ||
+          resource.data.ticTacToe.mode != 'multiplayer' ||
+          resource.data.ticTacToe.currentTurnUid == request.auth.uid
+        ) &&
+        (
+          resource.data.gameType != 'mini_ludo' ||
+          resource.data.miniLudo.mode != 'multiplayer' ||
+          resource.data.miniLudo.currentTurnUid == request.auth.uid
+        ) &&
+        (
+          resource.data.gameType != 'couple_bingo' ||
+          resource.data.coupleBingo.mode != 'multiplayer' ||
+          resource.data.coupleBingo.currentTurnUid == request.auth.uid
+        ) &&
+        (
+          resource.data.gameType != 'connect_four' ||
+          resource.data.connectFour.mode != 'multiplayer' ||
+          resource.data.connectFour.currentTurnUid == request.auth.uid
+        ) &&
+        (
+          resource.data.gameType != 'rock_paper_scissors' ||
+          !(request.auth.uid in resource.data.rockPaperScissors.pendingChoices)
+        ) &&
+        (
+          resource.data.gameType != 'word_guess' ||
+          resource.data.wordGuess.guesserId == request.auth.uid
+        ) &&
+        (
+          resource.data.gameType != 'memory_match' ||
+          resource.data.memoryMatch.mode != 'multiplayer' ||
+          resource.data.memoryMatch.currentTurnUid == request.auth.uid
+        ) &&
+        (
+          resource.data.gameType != 'dots_and_boxes' ||
+          resource.data.dotsAndBoxes.mode != 'multiplayer' ||
+          resource.data.dotsAndBoxes.currentTurnUid == request.auth.uid
+        );
+      allow delete: if false;
+    }
+
+    // ── PlayZone Mystery Drops (only unopened drops can be opened once) ──
+    match /playzoneDrops/{dropId} {
+      allow read: if signedIn() && isMemberOf(resource.data.coupleId);
+      allow create: if signedIn() &&
+        isMemberOf(request.resource.data.coupleId) &&
+        (request.resource.data.senderId == request.auth.uid || request.resource.data.senderId == 'system');
+      allow update: if signedIn() &&
+        isMemberOf(resource.data.coupleId) &&
+        resource.data.opened == false &&
+        request.resource.data.opened == true &&
+        request.resource.data.openedBy == request.auth.uid &&
+        request.resource.data.diff(resource.data).affectedKeys().hasOnly(['opened', 'openedBy', 'openedAt']);
+      allow delete: if false;
+    }
+
+    // ── PlayZone Stats & Progression (bounded increments, no arbitrary XP edits) ──
+    match /playzoneStats/{coupleId} {
+      allow read: if signedIn() && isMemberOf(coupleId);
+      allow create: if signedIn() &&
+        isMemberOf(coupleId) &&
+        request.resource.data.coupleId == coupleId &&
+        request.resource.data.totalXp >= 0 &&
+        request.resource.data.totalXp <= 200 &&
+        request.resource.data.coins >= 0 &&
+        request.resource.data.coins <= 150;
+      allow update: if signedIn() &&
+        isMemberOf(coupleId) &&
+        request.resource.data.coupleId == resource.data.coupleId &&
+        request.resource.data.totalXp >= resource.data.totalXp &&
+        request.resource.data.totalXp <= resource.data.totalXp + 200 &&
+        request.resource.data.coins >= 0 &&
+        request.resource.data.coins <= resource.data.coins + 150;
+      allow delete: if false;
+    }
+
+    // ── PlayZone Rewards & Coupons ──
+    match /playzoneRewards/{rewardId} {
+      allow read: if signedIn() && isMemberOf(resource.data.coupleId);
+      allow create: if signedIn() &&
+        isMemberOf(request.resource.data.coupleId) &&
+        request.resource.data.createdBy == request.auth.uid &&
+        (
+          request.resource.data.status == 'available' ||
+          (request.resource.data.status == 'redeemed' && request.resource.data.redeemedBy == request.auth.uid)
+        );
+      allow update: if signedIn() &&
+        isMemberOf(resource.data.coupleId) &&
+        request.resource.data.coupleId == resource.data.coupleId &&
+        request.resource.data.costCoins == resource.data.costCoins &&
+        request.resource.data.createdBy == resource.data.createdBy &&
+        (
+          (resource.data.status == 'available' &&
+           request.resource.data.status == 'redeemed' &&
+           request.resource.data.redeemedBy == request.auth.uid) ||
+          (resource.data.status == 'redeemed' &&
+           request.resource.data.status == 'fulfilled')
+        );
+      allow delete: if false;
+    }
+
+    // ── PlayZone XP Ledger (append-only bounded entries) ──
+    match /playzoneXpLogs/{logId} {
+      allow read: if signedIn() && isMemberOf(resource.data.coupleId);
+      allow create: if signedIn() &&
+        isMemberOf(request.resource.data.coupleId) &&
+        request.resource.data.userId == request.auth.uid &&
+        request.resource.data.amountXp >= 0 &&
+        request.resource.data.amountXp <= 200 &&
+        request.resource.data.amountCoins >= 0 &&
+        request.resource.data.amountCoins <= 150;
+      allow update, delete: if false;
+    }
+
+    // ── PlayZone & Smart Engagement Notifications ──
+    match /notifications/{notificationId} {
+      allow read: if signedIn() && isMemberOf(resource.data.coupleId) &&
+        (resource.data.recipientId == request.auth.uid || resource.data.recipientId == 'all');
+      allow create: if signedIn() && isMemberOf(request.resource.data.coupleId) &&
+        request.resource.data.senderId == request.auth.uid &&
+        request.resource.data.recipientId != request.auth.uid;
+      allow update: if signedIn() && isMemberOf(resource.data.coupleId) &&
+        (resource.data.recipientId == request.auth.uid || resource.data.recipientId == 'all') &&
+        request.resource.data.diff(resource.data).affectedKeys().hasOnly(['read']);
+      allow delete: if signedIn() && isMemberOf(resource.data.coupleId) &&
+        (resource.data.recipientId == request.auth.uid || resource.data.recipientId == 'all');
+    }
+
+    // ── Notification Preferences (User-owned) ──
+    match /notification_preferences/{userId} {
+      allow read, write: if signedIn() && request.auth.uid == userId;
+    }
+
+    // ── User FCM Device Tokens (User-owned) ──
+    match /user_fcm_tokens/{tokenId} {
+      allow read, delete: if signedIn() && resource.data.userId == request.auth.uid;
+      allow create, update: if signedIn() && request.resource.data.userId == request.auth.uid;
+    }
+
+    // ── Server-only Delivery Logs & Engagement Events ──
+    match /notification_delivery_logs/{logId} {
+      allow read: if signedIn() && resource.data.userId == request.auth.uid;
+      allow write: if false;
+    }
+
+    match /engagement_events/{eventId} {
+      allow read: if signedIn() && resource.data.userId == request.auth.uid;
+      allow write: if false;
+    }
+
+    // ── Server-only PlayZone XP/Reward Idempotency Keys ──
+    match /playzone_idempotency/{key} {
+      allow read, write: if false;
+    }
+
+    // ── Private Chat Rooms (field-scoped member updates & owner/admin controls) ──
+    match /chat_rooms/{roomId} {
+      allow read: if signedIn() && request.auth.uid in resource.data.memberIds;
+      allow create: if signedIn() &&
+        request.resource.data.ownerId == request.auth.uid &&
+        request.auth.uid in request.resource.data.memberIds;
+      allow update: if signedIn() && (
+        (
+          request.auth.uid in resource.data.memberIds &&
+          request.resource.data.ownerId == resource.data.ownerId &&
+          request.resource.data.inviteCode == resource.data.inviteCode &&
+          (
+            request.resource.data.diff(resource.data).affectedKeys().hasOnly([
+              'lastMessageText',
+              'lastMessageSenderId',
+              'lastMessageAt',
+              'updatedAt',
+              'pinnedMessageId',
+              'theme',
+              'customBackground',
+              'customBackgroundUrl'
+            ]) ||
+            (
+              request.resource.data.diff(resource.data).affectedKeys().hasOnly(['memberIds', 'updatedAt']) &&
+              resource.data.memberIds.hasAll(request.resource.data.memberIds) &&
+              resource.data.memberIds.removeAll(request.resource.data.memberIds).hasOnly([request.auth.uid])
+            ) ||
+            (
+              isRoomAdmin(roomId) &&
+              request.resource.data.diff(resource.data).affectedKeys().hasOnly([
+                'name',
+                'description',
+                'avatarUrl',
+                'theme',
+                'customBackground',
+                'customBackgroundUrl',
+                'pinnedMessageId',
+                'updatedAt'
+              ])
+            )
+          )
+        ) ||
+        (
+          request.resource.data.diff(resource.data).affectedKeys().hasOnly(['memberIds', 'lastJoinCode', 'updatedAt']) &&
+          hasValidRoomInvite(request.resource.data.lastJoinCode, roomId) &&
+          request.resource.data.memberIds.hasAll(resource.data.memberIds) &&
+          request.resource.data.memberIds.removeAll(resource.data.memberIds).hasOnly([request.auth.uid])
+        )
+      );
+      allow delete: if signedIn() && resource.data.ownerId == request.auth.uid;
+    }
+
+    // ── Chat Room Members & Roles ──
+    match /chat_room_members/{memberDocId} {
+      allow read: if signedIn() &&
+        (resource.data.userId == request.auth.uid || isRoomMember(resource.data.roomId));
+      allow create: if signedIn() && (
+        isRoomAdmin(request.resource.data.roomId) ||
+        (
+          exists(/databases/$(database)/documents/chat_rooms/$(request.resource.data.roomId)) &&
+          get(/databases/$(database)/documents/chat_rooms/$(request.resource.data.roomId)).data.ownerId == request.auth.uid
+        ) ||
+        (
+          request.resource.data.userId == request.auth.uid &&
+          request.resource.data.role == 'member' &&
+          hasValidRoomInvite(request.resource.data.joinCode, request.resource.data.roomId)
+        )
+      );
+      allow update: if signedIn() && (
+        (
+          resource.data.userId == request.auth.uid &&
+          request.resource.data.diff(resource.data).affectedKeys().hasOnly(['unreadCount', 'lastReadAt', 'name', 'avatarUrl'])
+        ) ||
+        (
+          isRoomMember(resource.data.roomId) &&
+          request.resource.data.diff(resource.data).affectedKeys().hasOnly(['unreadCount'])
+        ) ||
+        (
+          exists(/databases/$(database)/documents/chat_rooms/$(resource.data.roomId)) &&
+          get(/databases/$(database)/documents/chat_rooms/$(resource.data.roomId)).data.ownerId == request.auth.uid
+        )
+      );
+      allow delete: if signedIn() && (
+        resource.data.userId == request.auth.uid ||
+        (
+          exists(/databases/$(database)/documents/chat_rooms/$(resource.data.roomId)) &&
+          get(/databases/$(database)/documents/chat_rooms/$(resource.data.roomId)).data.ownerId == request.auth.uid
+        )
+      );
+    }
+
+    // ── Protected Room Invitation Codes (lookup by exact code only, never listable) ──
+    match /chat_room_invites/{code} {
+      allow get: if signedIn();
+      allow list: if false;
+      allow create: if signedIn() &&
+        request.resource.data.createdBy == request.auth.uid &&
+        exists(/databases/$(database)/documents/chat_rooms/$(request.resource.data.roomId)) &&
+        get(/databases/$(database)/documents/chat_rooms/$(request.resource.data.roomId)).data.ownerId == request.auth.uid;
+      allow update, delete: if signedIn() && resource.data.createdBy == request.auth.uid;
+    }
+
+    // ── Real-Time Room Messages ──
+    match /chat_messages/{messageId} {
+      allow read: if isRoomMember(resource.data.roomId);
+      allow create: if isRoomMember(request.resource.data.roomId) &&
+        request.resource.data.senderId == request.auth.uid;
+      allow update: if isRoomMember(resource.data.roomId) &&
+        request.resource.data.roomId == resource.data.roomId &&
+        request.resource.data.senderId == resource.data.senderId &&
+        (
+          (
+            resource.data.senderId == request.auth.uid &&
+            request.resource.data.diff(resource.data).affectedKeys().hasOnly(['text', 'editedAt', 'deleted', 'attachmentUrl', 'updatedAt'])
+          ) ||
+          request.resource.data.diff(resource.data).affectedKeys().hasOnly(['reactions', 'readBy', 'updatedAt'])
+        );
+      allow delete: if signedIn() &&
+        (resource.data.senderId == request.auth.uid || isRoomAdmin(resource.data.roomId));
+    }
+
+    // ── Live Typing Indicators ──
+    match /chat_typing_status/{docId} {
+      allow read: if isRoomMember(resource.data.roomId);
+      allow create, update: if isRoomMember(request.resource.data.roomId) &&
+        request.resource.data.userId == request.auth.uid;
+      allow delete: if signedIn() && resource.data.userId == request.auth.uid;
+    }
+
+    // ── Online Presence & Active Room State (exact lookup only, never listable) ──
+    match /chat_presence/{userId} {
+      allow get: if signedIn();
+      allow list: if false;
+      allow write: if signedIn() && request.auth.uid == userId;
+    }
+
+    // ── Room Settings, Shared Notes, Themes & Activity Log ──
+    match /chat_room_settings/{roomId} {
+      allow read: if isRoomMember(roomId);
+      allow create, update: if isRoomMember(roomId) ||
+        (
+          exists(/databases/$(database)/documents/chat_rooms/$(roomId)) &&
+          get(/databases/$(database)/documents/chat_rooms/$(roomId)).data.ownerId == request.auth.uid
+        );
+      allow delete: if signedIn() &&
+        exists(/databases/$(database)/documents/chat_rooms/$(roomId)) &&
+        get(/databases/$(database)/documents/chat_rooms/$(roomId)).data.ownerId == request.auth.uid;
+    }
+
+    // ── Room Attachment Metadata (URL references only, never binary blobs) ──
+    match /chat_attachments/{attachmentId} {
+      allow read: if isRoomMember(resource.data.roomId);
+      allow create: if isRoomMember(request.resource.data.roomId) &&
+        request.resource.data.uploaderId == request.auth.uid;
+      allow update: if isRoomMember(resource.data.roomId) &&
+        resource.data.uploaderId == request.auth.uid &&
+        request.resource.data.diff(resource.data).affectedKeys().hasOnly(['messageId']);
+      allow delete: if signedIn() &&
+        (resource.data.uploaderId == request.auth.uid || isRoomAdmin(resource.data.roomId));
+    }
+
+    // ── LIVE SPACES (Social Audio Rooms) ──
+    match /live_spaces/{spaceId} {
+      allow read: if signedIn() && (
+        resource.data.visibility == 'public' ||
+        resource.data.hostId == request.auth.uid ||
+        request.auth.uid in resource.data.invitedUserIds ||
+        (resource.data.coupleId != null && isMemberOf(resource.data.coupleId))
+      );
+      allow create: if signedIn() &&
+        request.resource.data.hostId == request.auth.uid &&
+        request.resource.data.maxParticipants >= 2 &&
+        request.resource.data.maxParticipants <= 100;
+      allow update: if signedIn() && (
+        resource.data.hostId == request.auth.uid ||
+        (
+          exists(/databases/$(database)/documents/live_spaces/$(spaceId)/participants/$(request.auth.uid)) &&
+          get(/databases/$(database)/documents/live_spaces/$(spaceId)/participants/$(request.auth.uid)).data.role == 'co_host' &&
+          request.resource.data.hostId == resource.data.hostId
+        )
+      );
+      allow delete: if signedIn() && resource.data.hostId == request.auth.uid;
+
+      match /participants/{partUserId} {
+        allow read: if signedIn();
+        // Prevent clients from self-assigning host or co_host privileges
+        allow create: if signedIn() &&
+          request.auth.uid == partUserId &&
+          (
+            request.resource.data.role == 'listener' ||
+            (
+              request.resource.data.role == 'host' &&
+              get(/databases/$(database)/documents/live_spaces/$(spaceId)).data.hostId == request.auth.uid
+            )
+          );
+        allow update: if signedIn() && (
+          (
+            request.auth.uid == partUserId &&
+            request.resource.data.role == resource.data.role
+          ) ||
+          get(/databases/$(database)/documents/live_spaces/$(spaceId)).data.hostId == request.auth.uid ||
+          (
+            exists(/databases/$(database)/documents/live_spaces/$(spaceId)/participants/$(request.auth.uid)) &&
+            get(/databases/$(database)/documents/live_spaces/$(spaceId)/participants/$(request.auth.uid)).data.role == 'co_host' &&
+            request.resource.data.role in ['speaker', 'listener']
+          )
+        );
+        allow delete: if signedIn() && (
+          request.auth.uid == partUserId ||
+          get(/databases/$(database)/documents/live_spaces/$(spaceId)).data.hostId == request.auth.uid
+        );
+      }
+
+      match /speaker_requests/{reqId} {
+        allow read: if signedIn();
+        allow create: if signedIn() && request.resource.data.userId == request.auth.uid;
+        allow update: if signedIn() && (
+          get(/databases/$(database)/documents/live_spaces/$(spaceId)).data.hostId == request.auth.uid ||
+          (
+            exists(/databases/$(database)/documents/live_spaces/$(spaceId)/participants/$(request.auth.uid)) &&
+            get(/databases/$(database)/documents/live_spaces/$(spaceId)/participants/$(request.auth.uid)).data.role == 'co_host'
+          )
+        );
+      }
+
+      match /reactions/{reactionId} {
+        allow read: if signedIn();
+        allow create: if signedIn() && request.resource.data.userId == request.auth.uid;
+        allow update, delete: if false;
+      }
+    }
+
+    match /live_space_reports/{reportId} {
+      allow create: if signedIn() && request.resource.data.reporterId == request.auth.uid;
+      allow read, update, delete: if false;
+    }
+
+    // ── OUR VOICE ROOMS (Couple-Only Private Audio Memories) ──
+    match /voice_recordings/{recordingId} {
+      allow read: if signedIn() && isMemberOf(resource.data.coupleId);
+      allow create: if signedIn() &&
+        isMemberOf(request.resource.data.coupleId) &&
+        request.resource.data.senderId == request.auth.uid &&
+        request.resource.data.accessPolicy == 'couple_only';
+      allow update: if signedIn() &&
+        isMemberOf(resource.data.coupleId) &&
+        request.resource.data.coupleId == resource.data.coupleId &&
+        request.resource.data.senderId == resource.data.senderId;
+      allow delete: if signedIn() &&
+        isMemberOf(resource.data.coupleId) &&
+        resource.data.senderId == request.auth.uid;
+    }
+
+    match /voice_albums/{albumId} {
+      allow read: if signedIn() && isMemberOf(resource.data.coupleId);
+      allow create: if signedIn() &&
+        isMemberOf(request.resource.data.coupleId) &&
+        request.resource.data.createdBy == request.auth.uid;
+      allow update: if signedIn() &&
+        isMemberOf(resource.data.coupleId) &&
+        request.resource.data.coupleId == resource.data.coupleId;
+      allow delete: if signedIn() &&
+        isMemberOf(resource.data.coupleId) &&
+        resource.data.createdBy == request.auth.uid;
+    }
+
+    match /voice_replies/{replyId} {
+      allow read: if signedIn() && isMemberOf(resource.data.coupleId);
+      allow create: if signedIn() &&
+        isMemberOf(request.resource.data.coupleId) &&
+        request.resource.data.senderId == request.auth.uid;
+      allow update: if false;
+      allow delete: if signedIn() &&
+        isMemberOf(resource.data.coupleId) &&
+        resource.data.senderId == request.auth.uid;
+    }
+  }
+}
