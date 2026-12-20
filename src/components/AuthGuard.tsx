@@ -1,27 +1,33 @@
 "use client";
 
-import { useEffect } from "react";
+import { useEffect, useRef } from "react";
 import { useRouter, usePathname } from "next/navigation";
 import { useAuth } from "@/context/AuthContext";
-import { resolveGuardAction, type AuthGuardKind } from "@/lib/authStateMachine";
+import {
+  getAuthLoadingMessage,
+  resolveGuardAction,
+  type AuthGuardKind,
+} from "@/lib/authStateMachine";
 import { PageLoader } from "@/components/ui/GlassCard";
 
-function ProfileErrorView({
+function AuthRecoverableErrorView({
+  title,
   message,
   onRetry,
-  onSignOut,
+  onBackToLogin,
+  backLabel,
 }: {
-  message: string | null;
+  title: string;
+  message: string;
   onRetry: () => void;
-  onSignOut: () => void;
+  onBackToLogin: () => void;
+  backLabel: string;
 }) {
   return (
     <div className="relative flex min-h-screen items-center justify-center px-4">
       <div className="max-w-sm rounded-2xl border border-white/10 bg-white/5 p-6 text-center backdrop-blur-xl">
-        <p className="text-lg font-medium text-white">Couldn&apos;t load your profile</p>
-        <p className="mt-2 text-sm text-white/60">
-          {message || "A temporary connection issue prevented us from loading your account details."}
-        </p>
+        <p className="text-lg font-medium text-white">{title}</p>
+        <p className="mt-2 text-sm text-white/60">{message}</p>
         <button
           type="button"
           onClick={onRetry}
@@ -31,10 +37,10 @@ function ProfileErrorView({
         </button>
         <button
           type="button"
-          onClick={onSignOut}
+          onClick={onBackToLogin}
           className="mt-2 w-full rounded-xl py-2.5 text-sm text-rose-400 hover:text-rose-300"
         >
-          Sign out
+          {backLabel}
         </button>
       </div>
     </div>
@@ -55,25 +61,41 @@ function GuardShell({
     profile,
     loading,
     authStatus,
+    authInitTimedOut,
+    postLoginRedirectPath,
+    clearPostLoginRedirectPath,
     profileError,
+    retryAuthInit,
     retryProfileLoad,
     logout,
   } = useAuth();
   const router = useRouter();
   const pathname = usePathname();
+  const lastRedirectRef = useRef<string | null>(null);
 
   const decision = resolveGuardAction({
     guard,
     status: authStatus,
     hasProfile: Boolean(profile),
     hasCoupleId: Boolean(profile?.coupleId),
+    initTimedOut: authInitTimedOut,
   });
+
+  const action = decision.action;
+  const rawTarget = decision.action === "redirect" ? decision.target : null;
+  const target =
+    guard === "guest" &&
+    rawTarget === "/dashboard" &&
+    postLoginRedirectPath
+      ? postLoginRedirectPath
+      : rawTarget;
 
   if (process.env.NODE_ENV !== "production") {
     console.log(debugLabel, {
       authStatus,
-      action: decision.action,
-      target: decision.action === "redirect" ? decision.target : null,
+      authInitTimedOut,
+      action,
+      target,
       loading,
       hasUser: Boolean(user),
       hasProfile: Boolean(profile),
@@ -83,28 +105,59 @@ function GuardShell({
   }
 
   useEffect(() => {
-    if (decision.action === "redirect" && decision.target !== pathname) {
-      router.replace(decision.target);
+    if (action === "redirect" && target && target !== pathname) {
+      if (lastRedirectRef.current !== target) {
+        lastRedirectRef.current = target;
+        if (target === postLoginRedirectPath) {
+          clearPostLoginRedirectPath();
+        }
+        router.replace(target);
+      }
+    } else {
+      lastRedirectRef.current = null;
     }
-  }, [decision, pathname, router]);
+  }, [
+    action,
+    target,
+    pathname,
+    router,
+    postLoginRedirectPath,
+    clearPostLoginRedirectPath,
+  ]);
 
-  if (decision.action === "error") {
+  if (action === "error") {
+    const isInitTimeout = authInitTimedOut && authStatus !== "PROFILE_ERROR";
     return (
-      <ProfileErrorView
-        message={profileError}
+      <AuthRecoverableErrorView
+        title={
+          isInitTimeout
+            ? "Connection took too long"
+            : "Couldn't load your profile"
+        }
+        message={
+          isInitTimeout
+            ? "We couldn't verify your session in time. Please check your connection and try again."
+            : profileError ||
+              "A temporary connection issue prevented us from loading your account details."
+        }
         onRetry={() => {
-          void retryProfileLoad();
+          if (isInitTimeout) {
+            retryAuthInit();
+          } else {
+            void retryProfileLoad();
+          }
         }}
-        onSignOut={async () => {
-          await logout();
+        onBackToLogin={async () => {
+          await logout().catch(() => {});
           router.replace("/login");
         }}
+        backLabel={isInitTimeout ? "Back to Login" : "Sign out"}
       />
     );
   }
 
-  if (decision.action === "wait" || decision.action === "redirect") {
-    return <PageLoader />;
+  if (action === "wait" || action === "redirect") {
+    return <PageLoader message={getAuthLoadingMessage(authStatus)} />;
   }
 
   return <>{children}</>;

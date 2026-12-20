@@ -1,6 +1,8 @@
 import { describe, it } from "node:test";
 import assert from "node:assert/strict";
 import {
+  getAuthLoadingMessage,
+  getStatusAfterRedirectUser,
   isAuthPending,
   isProfileResponseCurrent,
   resolveGuardAction,
@@ -124,5 +126,67 @@ describe("authStateMachine", () => {
       isProfileResponseCurrent({ activeUid: "u1", responseUid: "u1", currentSeq: 4, responseSeq: 3 }),
       false
     );
+  });
+
+  it("turns timed-out INITIALIZING or AUTHENTICATING into a recoverable error (never infinite loader or SIGNED_OUT)", () => {
+    for (const status of ["INITIALIZING", "AUTHENTICATING"] as const) {
+      for (const guard of ["protected", "guest", "connect", "complete_profile"] as const) {
+        assert.deepEqual(
+          resolveGuardAction({
+            guard,
+            status,
+            hasProfile: false,
+            hasCoupleId: false,
+            initTimedOut: true,
+          }),
+          { action: "error" }
+        );
+      }
+    }
+    // After Retry resets initTimedOut back to false, it returns to waiting cleanly.
+    assert.deepEqual(
+      resolveGuardAction({
+        guard: "protected",
+        status: "INITIALIZING",
+        hasProfile: false,
+        hasCoupleId: false,
+        initTimedOut: false,
+      }),
+      { action: "wait" }
+    );
+  });
+
+  it("does not regress LOADING_PROFILE to AUTHENTICATED when getRedirectResult resolves concurrently for same UID", () => {
+    assert.equal(
+      getStatusAfterRedirectUser({
+        currentStatus: "LOADING_PROFILE",
+        inFlightProfileUid: "u1",
+        redirectUid: "u1",
+      }),
+      "LOADING_PROFILE"
+    );
+    assert.equal(
+      getStatusAfterRedirectUser({
+        currentStatus: "INITIALIZING",
+        inFlightProfileUid: null,
+        redirectUid: "u1",
+      }),
+      "AUTHENTICATED"
+    );
+    assert.equal(
+      getStatusAfterRedirectUser({
+        currentStatus: "LOADING_PROFILE",
+        inFlightProfileUid: "u2",
+        redirectUid: "u1",
+      }),
+      "AUTHENTICATED"
+    );
+  });
+
+  it("provides stage-specific loading messages without exposing sensitive info", () => {
+    assert.equal(getAuthLoadingMessage("INITIALIZING"), "Checking session...");
+    assert.equal(getAuthLoadingMessage("AUTHENTICATING"), "Signing you in...");
+    assert.equal(getAuthLoadingMessage("AUTHENTICATED"), "Loading your profile...");
+    assert.equal(getAuthLoadingMessage("LOADING_PROFILE"), "Loading your profile...");
   });
 });

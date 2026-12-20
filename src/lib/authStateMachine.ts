@@ -28,9 +28,41 @@ export function isAuthPending(status: AuthLifecycleStatus): boolean {
   );
 }
 
+export function getAuthLoadingMessage(status: AuthLifecycleStatus): string {
+  switch (status) {
+    case "AUTHENTICATING":
+      return "Signing you in...";
+    case "AUTHENTICATED":
+    case "LOADING_PROFILE":
+      return "Loading your profile...";
+    case "INITIALIZING":
+    default:
+      return "Checking session...";
+  }
+}
+
+/**
+ * Prevents concurrent getRedirectResult resolution from regressing an already
+ * running LOADING_PROFILE state back to AUTHENTICATED for the same UID.
+ */
+export function getStatusAfterRedirectUser(params: {
+  currentStatus: AuthLifecycleStatus;
+  inFlightProfileUid: string | null;
+  redirectUid: string;
+}): AuthLifecycleStatus {
+  if (
+    params.currentStatus === "LOADING_PROFILE" &&
+    params.inFlightProfileUid === params.redirectUid
+  ) {
+    return "LOADING_PROFILE";
+  }
+  return "AUTHENTICATED";
+}
+
 /**
  * Pure, deterministic guard decision engine implementing the exact navigation rules:
- * - Unresolved/pending auth states -> ALWAYS "wait" (never treat as signed out)
+ * - Unresolved/pending auth states -> "wait" (or "error" if initialization timed out
+ *   while still INITIALIZING/AUTHENTICATING — never treated as SIGNED_OUT)
  * - PROFILE_ERROR -> ALWAYS "error" (never redirect an authenticated user to /login or /complete-profile)
  * - SIGNED_OUT -> protected/connect/complete_profile redirect to /login; guest allows
  * - PROFILE_READY:
@@ -43,10 +75,17 @@ export function resolveGuardAction(params: {
   status: AuthLifecycleStatus;
   hasProfile: boolean;
   hasCoupleId: boolean;
+  initTimedOut?: boolean;
 }): GuardDecision {
-  const { guard, status, hasProfile, hasCoupleId } = params;
+  const { guard, status, hasProfile, hasCoupleId, initTimedOut = false } = params;
 
   if (isAuthPending(status)) {
+    if (
+      initTimedOut &&
+      (status === "INITIALIZING" || status === "AUTHENTICATING")
+    ) {
+      return { action: "error" };
+    }
     return { action: "wait" };
   }
 
