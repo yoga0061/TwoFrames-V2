@@ -1,0 +1,159 @@
+<svg xmlns="http://www.w3.org/2000/svg" xmlns:xlink="http://www.w3.org/1999/xlink" viewBox="0 0 1200 440" width="1200" height="440" role="img" aria-label="TwoFrames V2 animated banner" xmlns:c2pa="http://c2pa.org/manifest">
+  <defs>
+    <linearGradient id="bg" x1="0" y1="0" x2="0" y2="1">
+      <stop offset="0" stop-color="#0a0516"/>
+      <stop offset="1" stop-color="#1d0c36"/>
+    </linearGradient>
+    <linearGradient id="frameA" x1="0" y1="0" x2="1" y2="1">
+      <stop offset="0" stop-color="#ff6ec7"/>
+      <stop offset="1" stop-color="#7a5cff"/>
+    </linearGradient>
+    <linearGradient id="frameB" x1="0" y1="0" x2="1" y2="1">
+      <stop offset="0" stop-color="#4cc9f0"/>
+      <stop offset="1" stop-color="#7a5cff"/>
+    </linearGradient>
+    <linearGradient id="title" gradientUnits="userSpaceOnUse" x1="300" y1="0" x2="900" y2="0" spreadMethod="repeat">
+      <stop offset="0" stop-color="#ff6ec7"/>
+      <stop offset="0.35" stop-color="#9d7bff"/>
+      <stop offset="0.7" stop-color="#4cc9f0"/>
+      <stop offset="1" stop-color="#ff6ec7"/>
+      <animateTransform attributeName="gradientTransform" type="translate" values="-600 0;0 0" dur="5s" repeatCount="indefinite"/>
+    </linearGradient>
+    <radialGradient id="glow">
+      <stop offset="0" stop-color="#ff6ec7" stop-opacity="0.9"/>
+      <stop offset="1" stop-color="#ff6ec7" stop-opacity="0"/>
+    </radialGradient>
+    <radialGradient id="aura" cx="0.5" cy="0.5" r="0.5">
+      <stop offset="0" stop-color="#7a5cff" stop-opacity="0.35"/>
+      <stop offset="1" stop-color="#7a5cff" stop-opacity="0"/>
+    </radialGradient>
+    <filter id="soft" x="-50%" y="-50%" width="200%" height="200%"><feGaussianBlur stdDeviation="6"/></filter>
+    <path id="heart" d="M0 12 C -26 -6, -22 -28, -8 -26 C -2 -25, 0 -20, 0 -17 C 0 -20, 2 -25, 8 -26 C 22 -28, 26 -6, 0 12 Z"/>
+  </defs>
+
+  <!-- background -->
+  <rect width="1200" height="440" fill="url(#bg)"/>
+  <ellipse cx="600" cy="170" rx="520" ry="200" fill="url(#aura)"/>
+
+  <!-- perspective floor grid -->
+  <g stroke="#9d7bff" stroke-width="1" opacity="0.28">
+    <animate attributeName="opacity" values="0.15;0.35;0.15" dur="5s" repeatCount="indefinite"/>
+    <line x1="600" y1="250" x2="-600" y2="440"/><line x1="600" y1="250" x2="-300" y2="440"/>
+    <line x1="600" y1="250" x2="0" y2="440"/><line x1="600" y1="250" x2="300" y2="440"/>
+    <line x1="600" y1="250" x2="600" y2="440"/><line x1="600" y1="250" x2="900" y2="440"/>
+    <line x1="600" y1="250" x2="1200" y2="440"/><line x1="600" y1="250" x2="1500" y2="440"/>
+    <line x1="600" y1="250" x2="1800" y2="440"/>
+    <line x1="0" y1="262" x2="1200" y2="262"/><line x1="0" y1="280" x2="1200" y2="280"/>
+    <line x1="0" y1="305" x2="1200" y2="305"/><line x1="0" y1="340" x2="1200" y2="340"/>
+    <line x1="0" y1="388" x2="1200" y2="388"/>
+  </g>
+
+  <!-- twinkling stars -->
+  <g fill="#fff">
+    <circle cx="90" cy="60" r="1.6"><animate attributeName="opacity" values="0.1;1;0.1" dur="3s" repeatCount="indefinite"/></circle>
+    <circle cx="210" cy="130" r="1.2"><animate attributeName="opacity" values="1;0.1;1" dur="2.4s" repeatCount="indefinite"/></circle>
+    <circle cx="470" cy="40" r="1.8"><animate attributeName="opacity" values="0.1;1;0.1" dur="3.6s" repeatCount="indefinite"/></circle>
+    <circle cx="700" cy="55" r="1.3"><animate attributeName="opacity" values="1;0.2;1" dur="2.8s" repeatCount="indefinite"/></circle>
+    <circle cx="960" cy="45" r="1.7"><animate attributeName="opacity" values="0.2;1;0.2" dur="3.2s" repeatCount="indefinite"/></circle>
+    <circle cx="1110" cy="110" r="1.4"><animate attributeName="opacity" values="1;0.1;1" dur="2.2s" repeatCount="indefinite"/></circle>
+    <circle cx="1040" cy="210" r="1.1"><animate attributeName="opacity" values="0.1;1;0.1" dur="4s" repeatCount="indefinite"/></circle>
+    <circle cx="140" cy="240" r="1.5"><animate attributeName="opacity" values="1;0.1;1" dur="3.4s" repeatCount="indefinite"/></circle>
+    <circle cx="590" cy="20" r="1.2"><animate attributeName="opacity" values="0.1;1;0.1" dur="2.6s" repeatCount="indefinite"/></circle>
+  </g>
+
+  <!-- connection arc -->
+  <path d="M 415 165 Q 600 90 785 165" fill="none" stroke="#ff6ec7" stroke-width="2" stroke-dasharray="6 10" opacity="0.8">
+    <animate attributeName="stroke-dashoffset" from="0" to="-64" dur="2s" repeatCount="indefinite"/>
+  </path>
+
+  <!-- center heart -->
+  <g transform="translate(600,127)">
+    <circle r="46" fill="url(#glow)">
+      <animate attributeName="r" values="36;54;36" dur="1.6s" repeatCount="indefinite"/>
+    </circle>
+    <g>
+      <animateTransform attributeName="transform" type="scale" values="1;1.25;1;1.18;1" keyTimes="0;.2;.4;.55;1" dur="1.6s" repeatCount="indefinite"/>
+      <use href="#heart" xlink:href="#heart" fill="#ff4d9d"/>
+    </g>
+  </g>
+
+  <!-- rising hearts -->
+  <g fill="#ff6ec7">
+    <g transform="translate(570,135)"><g><animateTransform attributeName="transform" type="translate" values="0 0;-8 -90" dur="3.2s" repeatCount="indefinite"/><animate attributeName="opacity" values="0;1;0" dur="3.2s" repeatCount="indefinite"/><use href="#heart" xlink:href="#heart" transform="scale(0.35)"/></g></g>
+    <g transform="translate(630,135)"><g><animateTransform attributeName="transform" type="translate" values="0 0;10 -90" dur="3.2s" begin="-1s" repeatCount="indefinite"/><animate attributeName="opacity" values="0;1;0" dur="3.2s" begin="-1s" repeatCount="indefinite"/><use href="#heart" xlink:href="#heart" transform="scale(0.28)"/></g></g>
+    <g transform="translate(600,130)"><g><animateTransform attributeName="transform" type="translate" values="0 0;0 -100" dur="3.2s" begin="-2s" repeatCount="indefinite"/><animate attributeName="opacity" values="0;1;0" dur="3.2s" begin="-2s" repeatCount="indefinite"/><use href="#heart" xlink:href="#heart" transform="scale(0.22)"/></g></g>
+  </g>
+
+  <!-- ground shadows -->
+  <ellipse cx="330" cy="288" rx="70" ry="10" fill="#000" opacity="0.5" filter="url(#soft)">
+    <animate attributeName="rx" values="70;56;70" dur="4s" repeatCount="indefinite"/>
+  </ellipse>
+  <ellipse cx="870" cy="288" rx="70" ry="10" fill="#000" opacity="0.5" filter="url(#soft)">
+    <animate attributeName="rx" values="70;56;70" dur="4s" begin="-2s" repeatCount="indefinite"/>
+  </ellipse>
+
+  <!-- FRAME A (spins like a 3D card) -->
+  <g transform="translate(330,165)">
+    <g>
+      <animateTransform attributeName="transform" type="translate" values="0 0;0 -14;0 0" dur="4s" repeatCount="indefinite"/>
+      <g>
+        <animateTransform attributeName="transform" type="scale" values="1 1;0.7 1;0 1;-0.7 1;-1 1;-0.7 1;0 1;0.7 1;1 1" dur="9s" repeatCount="indefinite"/>
+        <rect x="-72" y="-92" width="160" height="200" rx="16" fill="#2b1250"/>
+        <rect x="-80" y="-100" width="160" height="200" rx="16" fill="url(#frameA)"/>
+        <rect x="-65" y="-85" width="130" height="140" rx="8" fill="#150a2b"/>
+        <circle cx="25" cy="-50" r="14" fill="#ffd27a">
+          <animate attributeName="r" values="14;17;14" dur="3s" repeatCount="indefinite"/>
+        </circle>
+        <polygon points="-65,55 -30,-10 -5,25 20,-20 65,55" fill="#7a5cff" opacity="0.9"/>
+        <polygon points="-65,55 -45,20 -20,55" fill="#ff6ec7" opacity="0.9"/>
+        <rect x="-50" y="70" width="70" height="7" rx="3.5" fill="#fff" opacity="0.85"/>
+        <rect x="-50" y="84" width="40" height="6" rx="3" fill="#fff" opacity="0.5"/>
+        <use href="#heart" xlink:href="#heart" transform="translate(52,82) scale(0.5)" fill="#fff"/>
+        <rect x="-80" y="-100" width="160" height="200" rx="16" fill="#000">
+          <animate attributeName="opacity" values="0;.2;.6;.2;0;.2;.6;.2;0" dur="9s" repeatCount="indefinite"/>
+        </rect>
+      </g>
+    </g>
+  </g>
+
+  <!-- FRAME B (opposite phase) -->
+  <g transform="translate(870,165)">
+    <g>
+      <animateTransform attributeName="transform" type="translate" values="0 0;0 -14;0 0" dur="4s" begin="-2s" repeatCount="indefinite"/>
+      <g>
+        <animateTransform attributeName="transform" type="scale" values="1 1;0.7 1;0 1;-0.7 1;-1 1;-0.7 1;0 1;0.7 1;1 1" dur="9s" begin="-4.5s" repeatCount="indefinite"/>
+        <rect x="-72" y="-92" width="160" height="200" rx="16" fill="#0f2a4d"/>
+        <rect x="-80" y="-100" width="160" height="200" rx="16" fill="url(#frameB)"/>
+        <rect x="-65" y="-85" width="130" height="140" rx="8" fill="#0b1230"/>
+        <circle cx="-20" cy="-45" r="16" fill="#e8ecff"/>
+        <circle cx="-12" cy="-51" r="14" fill="#0b1230"/>
+        <circle cx="30" cy="-60" r="2" fill="#fff"><animate attributeName="opacity" values="1;.2;1" dur="1.8s" repeatCount="indefinite"/></circle>
+        <circle cx="45" cy="-30" r="1.6" fill="#fff"><animate attributeName="opacity" values=".2;1;.2" dur="2.2s" repeatCount="indefinite"/></circle>
+        <circle cx="-45" cy="-70" r="1.6" fill="#fff"><animate attributeName="opacity" values="1;.2;1" dur="2.6s" repeatCount="indefinite"/></circle>
+        <polygon points="-65,55 -35,5 -10,30 25,-25 65,55" fill="#4cc9f0" opacity="0.85"/>
+        <rect x="-50" y="70" width="70" height="7" rx="3.5" fill="#fff" opacity="0.85"/>
+        <rect x="-50" y="84" width="40" height="6" rx="3" fill="#fff" opacity="0.5"/>
+        <use href="#heart" xlink:href="#heart" transform="translate(52,82) scale(0.5)" fill="#fff"/>
+        <rect x="-80" y="-100" width="160" height="200" rx="16" fill="#000">
+          <animate attributeName="opacity" values="0;.2;.6;.2;0;.2;.6;.2;0" dur="9s" begin="-4.5s" repeatCount="indefinite"/>
+        </rect>
+      </g>
+    </g>
+  </g>
+
+  <!-- title -->
+  <text x="600" y="345" text-anchor="middle" font-family="'Segoe UI','Helvetica Neue',Arial,sans-serif" font-size="68" font-weight="800" letter-spacing="2" fill="url(#title)">TwoFrames V2</text>
+
+  <!-- rotating subtitle -->
+  <g font-family="'Segoe UI','Helvetica Neue',Arial,sans-serif" font-size="20" fill="#cfc4ff" text-anchor="middle">
+    <text x="600" y="385" opacity="0">Private couple memories · Mini-games · Real-time chat
+      <animate attributeName="opacity" values="0;1;1;0;0" keyTimes="0;.05;.28;.33;1" dur="9s" repeatCount="indefinite"/>
+    </text>
+    <text x="600" y="385" opacity="0">Live Spaces · Voice memories · Smart notifications
+      <animate attributeName="opacity" values="0;0;1;1;0;0" keyTimes="0;.33;.38;.61;.66;1" dur="9s" repeatCount="indefinite"/>
+    </text>
+    <text x="600" y="385" opacity="0">Next.js 16 · React 19 · Firebase · LiveKit · Cloudinary
+      <animate attributeName="opacity" values="0;0;1;1;0" keyTimes="0;.66;.71;.94;1" dur="9s" repeatCount="indefinite"/>
+    </text>
+  </g>
+<metadata><c2pa:manifest>AAAWgmp1bWIAAAAeanVtZGMycGEAEQAQgAAAqgA4m3EDYzJwYQAAABZcanVtYgAAAEdqdW1kYzJtYQARABCAAACqADibcQN1cm46YzJwYTo3MzBjNGY0Zi0yM2QxLTQyZmEtODJiYy03NGU4ZmIwZDc3MzcAAAADl2p1bWIAAAApanVtZGMyYXMAEQAQgAAAqgA4m3EDYzJwYS5hc3NlcnRpb25zAAAAALxqdW1iAAAARGp1bWRjYm9yABEAEIAAAKoAOJtxE2MycGEuaW5ncmVkaWVudC52MwAAAAAYYzJzaNBXD/hwjgPOzAhxhz3B20sAAABwY2JvcqNpZGM6Zm9ybWF0bWltYWdlL3N2Zyt4bWxqaW5zdGFuY2VJRHgseG1wOmlpZDowNTViNjMyZS1hMTNhLTQ5YjEtOWE2NC0zMmIyYTQ5NzllNWRscmVsYXRpb25zaGlwaHBhcmVudE9mAAAB4mp1bWIAAABBanVtZGNib3IAEQAQgAAAqgA4m3ETYzJwYS5hY3Rpb25zLnYyAAAAABhjMnNoodKp67jWoSBm0Og6Y6txUAAAAZljYm9yomdhY3Rpb25zgqJmYWN0aW9ua2MycGEub3BlbmVkanBhcmFtZXRlcnOha2luZ3JlZGllbnRzgaJjdXJseC1zZWxmI2p1bWJmPWMycGEuYXNzZXJ0aW9ucy9jMnBhLmluZ3JlZGllbnQudjNkaGFzaFggnga6nzS7PsHzK+wP1PGOGW3ombPLdQGt1ACm9WjvUT6kZmFjdGlvbngdY29tLmFudGhyb3BpYy5jbGF1ZGUucHJvdmlkZWRqcGFyYW1ldGVyc6F4H2NvbS5hbnRocm9waWMub3JpZ2luLWNvbmZpZGVuY2VndW5rbm93bmtkZXNjcmlwdGlvbnhmQ2xhdWRlIHByb3ZpZGVkIHRoaXMgZmlsZSBhdCB0aGUgcmVxdWVzdCBvZiBhIHVzZXIgYW5kIG1heSBoYXZlIGNyZWF0ZWQgb3IgbW9kaWZpZWQgdGhlIGZpbGUgY29udGVudHMubXNvZnR3YXJlQWdlbnShZG5hbWVmQ2xhdWRlcmFsbEFjdGlvbnNJbmNsdWRlZPUAAADIanVtYgAAAEBqdW1kY2JvcgARABCAAACqADibcRNjMnBhLmhhc2guZGF0YQAAAAAYYzJzaI7rrbdXvv8PkIybzZ+wha4AAACAY2JvcqVjYWxnZnNoYTI1NmNwYWRMAAAAAAAAAAAAAAAAZGhhc2hYIKX238usw6mBGyVhzTrWg2GZbGChM+FRYKsiNvz0cytBZG5hbWVuanVtYmYgbWFuaWZlc3RqZXhjbHVzaW9uc4GiZXN0YXJ0GSmSZmxlbmd0aBkeBAAAAj5qdW1iAAAAJ2p1bWRjMmNsABEAEIAAAKoAOJtxA2MycGEuY2xhaW0udjIAAAACD2Nib3KlY2FsZ2ZzaGEyNTZpc2lnbmF0dXJleE1zZWxmI2p1bWJmPS9jMnBhL3VybjpjMnBhOjczMGM0ZjRmLTIzZDEtNDJmYS04MmJjLTc0ZThmYjBkNzczNy9jMnBhLnNpZ25hdHVyZWppbnN0YW5jZUlEeCx4bXA6aWlkOjkyMTkwYjVkLWM5NjQtNDI2Yi1iNDMwLTgxOTMyNDBlNmE2NnJjcmVhdGVkX2Fzc2VydGlvbnODomN1cmx4LXNlbGYjanVtYmY9YzJwYS5hc3NlcnRpb25zL2MycGEuaW5ncmVkaWVudC52M2RoYXNoWCCeBrqfNLs+wfMr7A/U8Y4ZbeiZs8t1Aa3UAKb1aO9RPqJjdXJseCpzZWxmI2p1bWJmPWMycGEuYXNzZXJ0aW9ucy9jMnBhLmFjdGlvbnMudjJkaGFzaFggWiA6c01eLfwH8hJT0SpGP6RZEn/K/JlDOAlEDPyXpBmiY3VybHgpc2VsZiNqdW1iZj1jMnBhLmFzc2VydGlvbnMvYzJwYS5oYXNoLmRhdGFkaGFzaFgg9SfwiEo2wHAveITgNyz5la48e5o8w6D28wRq1eCqk4B0Y2xhaW1fZ2VuZXJhdG9yX2luZm+jZG5hbWVvQW50aHJvcGljIEZpbGVzZ3ZlcnNpb25lMS4wLjBrc3BlY1ZlcnNpb25lMi40LjAAABA4anVtYgAAAChqdW1kYzJjcwARABCAAACqADibcQNjMnBhLnNpZ25hdHVyZQAAABAIY2JvctKEWQISogEmGCFZAgowggIGMIIBjaADAgECAhRA5aAK7sI50L64g/oGQgU9Z1UTADAKBggqhkjOPQQDAzBJMRcwFQYDVQQKEw5BbnRocm9waWMsIFBCQzEuMCwGA1UEAxMlQW50aHJvcGljIENvbnRlbnQgQ3JlZGVudGlhbHMgUm9vdCBDQTAeFw0yNjA4MDcxODQzNTZaFw0yODA4MDYxOTQzNTZaMEQxFzAVBgNVBAoTDkFudGhyb3BpYywgUEJDMSkwJwYDVQQDEyBBbnRocm9waWMgQ2xhdWRlIENvbnRlbnQgU2lnbmluZzBZMBMGByqGSM49AgEGCCqGSM49AwEHA0IABJh6CmvLUBgFFNU0vUKlOVtE6djd17L5SuwX0LemFisBM3dkd/3cyjxFA3Qo5S46fX0/ihY0VZ7mfb9KF703t5OjWDBWMA4GA1UdDwEB/wQEAwIHgDAVBgNVHSUEDjAMBgorBgEEAYPoXgIBMAwGA1UdEwEB/wQCMAAwHwYDVR0jBBgwFoAUzlHiBIFOZFsj+OPEz5o+nMHXXMIwCgYIKoZIzj0EAwMDZwAwZAIwMXMdFJ4BetLLVY7ORuE9noqbbAZOZn/aArXyTwFAZfKrPzxF2vPoJNf1+UCdg1XGAjBwX1zd9WGqYkqmL5SFqw1QySjr1zJfpJM9+1rdDwSPLMOPOjKuiXjoU/pUUeG9RwmhY3BhZFkNngAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAPZYQDNS59Tb77k44q3B9hzhvTdKeGlZAjL6IjX8REl1dqhgWUNngTVYe+VosDgRxFTTIWyHTIHNQv+lCMOYBGbOJRM=</c2pa:manifest></metadata></svg>
