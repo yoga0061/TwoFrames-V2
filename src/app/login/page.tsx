@@ -10,7 +10,9 @@ import { GuestGuard } from "@/components/AuthGuard";
 import { useAuth } from "@/context/AuthContext";
 
 export default function LoginPage() {
-  console.log("LOGIN PAGE RENDERED");
+  if (process.env.NODE_ENV !== "production") {
+    console.log("LOGIN PAGE RENDERED");
+  }
   return (
     <GuestGuard>
       <LoginForm />

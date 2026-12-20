@@ -26,14 +26,16 @@ export function AuthGuard({ children }: { children: React.ReactNode }) {
   const pathname = usePathname();
   const authLoading = loading;
 
-  console.log("AUTH GUARD RENDERED", {
-    authLoading,
-    user: user ? user.uid : null,
-    profile: profile ? "Exists" : null,
-    loading,
-    pathname,
-    profileError,
-  });
+  if (process.env.NODE_ENV !== "production") {
+    console.log("AUTH GUARD RENDERED", {
+      authLoading,
+      user: user ? user.uid : null,
+      profile: profile ? "Exists" : null,
+      loading,
+      pathname,
+      profileError,
+    });
+  }
 
   useEffect(() => {
     if (loading) return;
@@ -63,14 +65,16 @@ export function GuestGuard({ children }: { children: React.ReactNode }) {
   const pathname = usePathname();
   const authLoading = loading;
 
-  console.log("GUEST GUARD RENDERED", {
-    authLoading,
-    user: user ? user.uid : null,
-    profile: profile ? "Exists" : null,
-    loading,
-    pathname,
-    profileError,
-  });
+  if (process.env.NODE_ENV !== "production") {
+    console.log("GUEST GUARD RENDERED", {
+      authLoading,
+      user: user ? user.uid : null,
+      profile: profile ? "Exists" : null,
+      loading,
+      pathname,
+      profileError,
+    });
+  }
 
   useEffect(() => {
     if (loading || !user) return;
@@ -91,14 +95,16 @@ export function ConnectGuard({ children }: { children: React.ReactNode }) {
   const pathname = usePathname();
   const authLoading = loading;
 
-  console.log("CONNECT GUARD RENDERED", {
-    authLoading,
-    user: user ? user.uid : null,
-    profile: profile ? "Exists" : null,
-    loading,
-    pathname,
-    profileError,
-  });
+  if (process.env.NODE_ENV !== "production") {
+    console.log("CONNECT GUARD RENDERED", {
+      authLoading,
+      user: user ? user.uid : null,
+      profile: profile ? "Exists" : null,
+      loading,
+      pathname,
+      profileError,
+    });
+  }
 
   useEffect(() => {
     if (loading) return;
@@ -163,14 +169,16 @@ export function CompleteProfileGuard({ children }: { children: React.ReactNode }
   const pathname = usePathname();
   const authLoading = loading;
 
-  console.log("COMPLETE PROFILE GUARD RENDERED", {
-    authLoading,
-    user: user ? user.uid : null,
-    profile: profile ? "Exists" : null,
-    loading,
-    pathname,
-    profileError,
-  });
+  if (process.env.NODE_ENV !== "production") {
+    console.log("COMPLETE PROFILE GUARD RENDERED", {
+      authLoading,
+      user: user ? user.uid : null,
+      profile: profile ? "Exists" : null,
+      loading,
+      pathname,
+      profileError,
+    });
+  }
 
   useEffect(() => {
     if (loading) return;
