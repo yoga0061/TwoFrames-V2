@@ -1,5 +1,7 @@
 import { describe, it } from "node:test";
 import assert from "node:assert/strict";
+import { readFileSync } from "node:fs";
+import { resolve } from "node:path";
 import {
   getAuthLoadingMessage,
   getStatusAfterRedirectUser,
@@ -188,5 +190,21 @@ describe("authStateMachine", () => {
     assert.equal(getAuthLoadingMessage("AUTHENTICATING"), "Signing you in...");
     assert.equal(getAuthLoadingMessage("AUTHENTICATED"), "Loading your profile...");
     assert.equal(getAuthLoadingMessage("LOADING_PROFILE"), "Loading your profile...");
+  });
+
+  it("maintains singleton Firebase app/auth initialization and preserves default mobile redirect persistence", () => {
+    const firebaseSrc = readFileSync(
+      resolve(process.cwd(), "src/lib/firebase.ts"),
+      "utf8"
+    );
+    assert.match(firebaseSrc, /if \(app\) return app;/);
+    assert.match(firebaseSrc, /if \(getApps\(\)\.length > 0\)/);
+    assert.match(firebaseSrc, /if \(!auth\) \{\s*auth = getAuth\(getFirebaseApp\(\)\);\s*\}/);
+
+    const authContextSrc = readFileSync(
+      resolve(process.cwd(), "src/context/AuthContext.tsx"),
+      "utf8"
+    );
+    assert.doesNotMatch(authContextSrc, /setPersistence\(/);
   });
 });

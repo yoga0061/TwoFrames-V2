@@ -13,12 +13,14 @@ import { PageLoader } from "@/components/ui/GlassCard";
 function AuthRecoverableErrorView({
   title,
   message,
+  failedStage,
   onRetry,
   onBackToLogin,
   backLabel,
 }: {
   title: string;
   message: string;
+  failedStage: string;
   onRetry: () => void;
   onBackToLogin: () => void;
   backLabel: string;
@@ -28,6 +30,9 @@ function AuthRecoverableErrorView({
       <div className="max-w-sm rounded-2xl border border-white/10 bg-white/5 p-6 text-center backdrop-blur-xl">
         <p className="text-lg font-medium text-white">{title}</p>
         <p className="mt-2 text-sm text-white/60">{message}</p>
+        <p className="mt-2 text-[11px] uppercase tracking-wider text-white/40">
+          Stage: {failedStage}
+        </p>
         <button
           type="button"
           onClick={onRetry}
@@ -111,6 +116,7 @@ function GuardShell({
         if (target === postLoginRedirectPath) {
           clearPostLoginRedirectPath();
         }
+        console.info("[AuthFlow]", "ROUTER_NAVIGATION_COMPLETED", { target });
         router.replace(target);
       }
     } else {
@@ -140,6 +146,7 @@ function GuardShell({
             : profileError ||
               "A temporary connection issue prevented us from loading your account details."
         }
+        failedStage={authStatus}
         onRetry={() => {
           if (isInitTimeout) {
             retryAuthInit();

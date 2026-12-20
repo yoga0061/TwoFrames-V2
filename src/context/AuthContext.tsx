@@ -15,8 +15,6 @@ import {
   signInWithPopup,
   signInWithRedirect,
   getRedirectResult,
-  setPersistence,
-  browserLocalPersistence,
   GoogleAuthProvider,
   OAuthProvider,
   signOut,
@@ -135,11 +133,13 @@ function logAuthStage(
     | "AUTH_INIT_STARTED"
     | "AUTH_INIT_TIMEOUT"
     | "AUTH_INIT_RETRY"
+    | "GOOGLE_SIGN_IN_STARTED"
     | "GOOGLE_REDIRECT_RETURNED"
     | "REDIRECT_RESULT_RECEIVED"
     | "AUTH_STATE_CHANGED"
     | "PROFILE_LOAD_STARTED"
     | "PROFILE_LOAD_COMPLETED"
+    | "PROFILE_READY"
     | "DESTINATION_RESOLVED"
     | "ROUTER_REPLACE_EXECUTED",
   meta?: Record<string, string | boolean>
@@ -216,6 +216,7 @@ export function AuthProvider({ children }: { children: ReactNode }) {
           setProfile(p);
           setProfileError(null);
           updateAuthStatus("PROFILE_READY");
+          logAuthStage("PROFILE_READY", { hasProfile: Boolean(p) });
         }
         logAuthStage("PROFILE_LOAD_COMPLETED", { hasProfile: Boolean(p) });
         return { profile: p, failed: false };
@@ -296,11 +297,6 @@ export function AuthProvider({ children }: { children: ReactNode }) {
         }
       }
     }, AUTH_INIT_SAFETY_TIMEOUT_MS);
-
-    // Ensure local persistence is configured without blocking the initial popup gesture.
-    setPersistence(auth, browserLocalPersistence).catch(() => {
-      // Fall back to Firebase's default persistence if browser storage is restricted.
-    });
 
     const unsub = onAuthStateChanged(auth, async (u) => {
       if (!mounted) return;
@@ -500,6 +496,7 @@ export function AuthProvider({ children }: { children: ReactNode }) {
   };
 
   const loginWithGoogle = async (): Promise<SocialLoginResult> => {
+    logAuthStage("GOOGLE_SIGN_IN_STARTED");
     return runSocialAuth(createGoogleProvider());
   };
 
