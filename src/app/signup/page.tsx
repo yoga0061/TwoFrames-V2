@@ -6,6 +6,7 @@ import Link from "next/link";
 import { motion } from "framer-motion";
 import { BellRing, Heart } from "lucide-react";
 import { PENDING_PUSH_OPT_IN_KEY } from "@/components/NotificationOnboardingPrompt";
+import { AuthDivider, SocialAuthButtons } from "@/components/SocialAuthButtons";
 import { LoadingSpinner } from "@/components/ui/GlassCard";
 import { GuestGuard } from "@/components/AuthGuard";
 import { useAuth } from "@/context/AuthContext";
@@ -19,7 +20,8 @@ export default function SignupPage() {
 }
 
 function SignupForm() {
-  const { signup } = useAuth();
+  const { signup, loginWithGoogle, loginWithApple, socialAuthError, clearSocialAuthError } =
+    useAuth();
   const router = useRouter();
   const [name, setName] = useState("");
   const [gender, setGender] = useState("");
@@ -28,7 +30,38 @@ function SignupForm() {
   const [password, setPassword] = useState("");
   const [enableNotifications, setEnableNotifications] = useState(true);
   const [error, setError] = useState("");
+  const [socialError, setSocialError] = useState("");
+  const [socialNotice, setSocialNotice] = useState("");
   const [loading, setLoading] = useState(false);
+  const [socialLoading, setSocialLoading] = useState<"google" | "apple" | null>(null);
+
+  const displayedSocialError = socialError || socialAuthError || "";
+
+  const handleSocialSignup = async (provider: "google" | "apple") => {
+    if (socialLoading !== null || loading) return;
+    setSocialLoading(provider);
+    setSocialError("");
+    setSocialNotice("");
+    setError("");
+    clearSocialAuthError();
+    try {
+      const result =
+        provider === "google" ? await loginWithGoogle() : await loginWithApple();
+      if (result.redirected) {
+        setSocialNotice(
+          result.message || "Redirecting you to secure sign-in..."
+        );
+      }
+    } catch (err) {
+      setSocialError(
+        err instanceof Error
+          ? err.message
+          : "Unable to sign in right now. Please try again."
+      );
+    } finally {
+      setSocialLoading(null);
+    }
+  };
 
   const handleSubmit = async (e: React.FormEvent) => {
     e.preventDefault();
@@ -76,10 +109,27 @@ function SignupForm() {
           <p className="mt-2 text-sm text-white/40">Start building memories together</p>
         </div>
 
-        <form
-          onSubmit={handleSubmit}
-          className="rounded-2xl border border-white/10 bg-white/5 p-6 backdrop-blur-xl"
-        >
+        <div className="rounded-2xl border border-white/10 bg-white/5 p-6 backdrop-blur-xl">
+          <SocialAuthButtons
+            onGoogle={() => handleSocialSignup("google")}
+            onApple={() => handleSocialSignup("apple")}
+            loading={socialLoading !== null}
+            disabled={loading}
+          />
+          {socialNotice && (
+            <p className="mt-3 text-center text-xs text-rose-300" role="status">
+              {socialNotice}
+            </p>
+          )}
+          {displayedSocialError && (
+            <p className="mt-3 text-center text-xs text-red-400" role="alert">
+              {displayedSocialError}
+            </p>
+          )}
+
+          <AuthDivider />
+
+          <form onSubmit={handleSubmit}>
           <div className="space-y-4">
             <div>
               <label className="mb-1.5 block text-xs text-white/50">Name</label>
@@ -166,12 +216,13 @@ function SignupForm() {
 
           <button
             type="submit"
-            disabled={loading}
+            disabled={loading || socialLoading !== null}
             className="mt-6 flex w-full items-center justify-center gap-2 rounded-xl bg-gradient-to-r from-rose-500 to-pink-500 py-3 font-medium text-white transition hover:opacity-90 disabled:opacity-50"
           >
             {loading ? <LoadingSpinner size="sm" /> : "Create Account"}
           </button>
-        </form>
+          </form>
+        </div>
 
         <p className="mt-6 text-center text-sm text-white/40">
           Already have an account?{" "}

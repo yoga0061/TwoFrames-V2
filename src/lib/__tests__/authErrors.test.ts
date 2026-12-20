@@ -4,6 +4,7 @@ import {
   getFirebaseAuthErrorCode,
   getFriendlyAuthErrorMessage,
   isLikelyMobileBrowser,
+  resolvePostAuthDestination,
   sanitizePostLoginPath,
   shouldFallbackToRedirect,
 } from "../authErrors.ts";
@@ -48,7 +49,7 @@ describe("authErrors helper", () => {
     assert.equal(shouldFallbackToRedirect(new Error("oops")), false);
   });
 
-  it("detects mobile browser user agents accurately", () => {
+  it("detects mobile and tablet browsers including iPadOS 13+", () => {
     assert.equal(
       isLikelyMobileBrowser("Mozilla/5.0 (iPhone; CPU iPhone OS 17_0 like Mac OS X)"),
       true
@@ -58,8 +59,34 @@ describe("authErrors helper", () => {
       true
     );
     assert.equal(
+      isLikelyMobileBrowser(
+        "Mozilla/5.0 (Macintosh; Intel Mac OS X 10_15_7) AppleWebKit/605.1.15",
+        { platform: "MacIntel", maxTouchPoints: 5 }
+      ),
+      true
+    );
+    assert.equal(
       isLikelyMobileBrowser("Mozilla/5.0 (Windows NT 10.0; Win64; x64) Chrome/131.0"),
       false
+    );
+  });
+
+  it("routes new users to onboarding, unconnected users to connect, and connected users to destination", () => {
+    assert.equal(
+      resolvePostAuthDestination({ hasProfile: false, hasCoupleId: false, storedPath: "/dashboard" }),
+      "/complete-profile"
+    );
+    assert.equal(
+      resolvePostAuthDestination({ hasProfile: true, hasCoupleId: false, storedPath: "/dashboard" }),
+      "/connect"
+    );
+    assert.equal(
+      resolvePostAuthDestination({ hasProfile: true, hasCoupleId: true, storedPath: "/rooms" }),
+      "/rooms"
+    );
+    assert.equal(
+      resolvePostAuthDestination({ hasProfile: true, hasCoupleId: true, storedPath: "/login" }),
+      "/dashboard"
     );
   });
 

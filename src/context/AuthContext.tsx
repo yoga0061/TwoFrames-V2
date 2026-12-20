@@ -28,8 +28,10 @@ import { createUserProfile, getUserProfile } from "@/lib/firestore";
 import { unregisterFcmDeviceToken } from "@/lib/notifications/fcmClient";
 import {
   AUTH_REDIRECT_PATH_KEY,
+  AUTH_REDIRECT_PENDING_KEY,
   getFriendlyAuthErrorMessage,
   isLikelyMobileBrowser,
+  resolvePostAuthDestination,
   sanitizePostLoginPath,
   shouldFallbackToRedirect,
 } from "@/lib/authErrors";
@@ -154,28 +156,46 @@ export function AuthProvider({ children }: { children: ReactNode }) {
       redirectResultHandled.current = true;
       getRedirectResult(auth)
         .then(async (result) => {
-          if (!mounted || !result?.user) return;
-          setSocialAuthError(null);
-          setUser(result.user);
-          const loadedProfile = await fetchProfile(result.user.uid);
+          if (!mounted) return;
+          const hadPendingRedirect =
+            typeof window !== "undefined" &&
+            sessionStorage.getItem(AUTH_REDIRECT_PENDING_KEY) === "1";
+
           const storedPath =
             typeof window !== "undefined"
               ? sessionStorage.getItem(AUTH_REDIRECT_PATH_KEY)
               : null;
+
+          if (!result?.user) {
+            if (hadPendingRedirect && typeof window !== "undefined") {
+              sessionStorage.removeItem(AUTH_REDIRECT_PENDING_KEY);
+              sessionStorage.removeItem(AUTH_REDIRECT_PATH_KEY);
+            }
+            return;
+          }
+
           if (typeof window !== "undefined") {
+            sessionStorage.removeItem(AUTH_REDIRECT_PENDING_KEY);
             sessionStorage.removeItem(AUTH_REDIRECT_PATH_KEY);
           }
-          if (loadedProfile?.coupleId && storedPath) {
-            const target = sanitizePostLoginPath(storedPath);
-            if (target !== pathname) {
-              router.replace(target);
-            }
+
+          setSocialAuthError(null);
+          setUser(result.user);
+          const loadedProfile = await fetchProfile(result.user.uid);
+          const target = resolvePostAuthDestination({
+            hasProfile: Boolean(loadedProfile),
+            hasCoupleId: Boolean(loadedProfile?.coupleId),
+            storedPath,
+          });
+          if (target !== pathname) {
+            router.replace(target);
           }
         })
         .catch((err) => {
           if (!mounted) return;
           setSocialAuthError(getFriendlyAuthErrorMessage(err));
           if (typeof window !== "undefined") {
+            sessionStorage.removeItem(AUTH_REDIRECT_PENDING_KEY);
             sessionStorage.removeItem(AUTH_REDIRECT_PATH_KEY);
           }
         })
@@ -216,6 +236,7 @@ export function AuthProvider({ children }: { children: ReactNode }) {
     const next = params.get("next") || params.get("redirect");
     const target = sanitizePostLoginPath(next || pathname);
     sessionStorage.setItem(AUTH_REDIRECT_PATH_KEY, target);
+    sessionStorage.setItem(AUTH_REDIRECT_PENDING_KEY, "1");
   };
 
   const runSocialAuth = async (provider: FirebaseAuthProvider): Promise<SocialLoginResult> => {

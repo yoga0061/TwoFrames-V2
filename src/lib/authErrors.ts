@@ -1,4 +1,5 @@
 export const AUTH_REDIRECT_PATH_KEY = "twoframes_auth_redirect_path";
+export const AUTH_REDIRECT_PENDING_KEY = "twoframes_auth_redirect_pending";
 
 const FRIENDLY_AUTH_MESSAGES: Record<string, string> = {
   "auth/popup-blocked":
@@ -47,11 +48,27 @@ export function shouldFallbackToRedirect(error: unknown): boolean {
   return getFirebaseAuthErrorCode(error) === "auth/popup-blocked";
 }
 
-export function isLikelyMobileBrowser(userAgent?: string): boolean {
+export function isLikelyMobileBrowser(
+  userAgent?: string,
+  options?: { platform?: string; maxTouchPoints?: number }
+): boolean {
   const ua =
     userAgent ?? (typeof navigator !== "undefined" ? navigator.userAgent : "");
+  const platform =
+    options?.platform ??
+    (typeof navigator !== "undefined" ? navigator.platform : "");
+  const maxTouchPoints =
+    options?.maxTouchPoints ??
+    (typeof navigator !== "undefined" ? navigator.maxTouchPoints : 0);
+
+  if (platform === "MacIntel" && maxTouchPoints > 1) {
+    // iPadOS 13+ reports a desktop Macintosh userAgent string.
+    return true;
+  }
   if (!ua) return false;
-  return /Android|iPhone|iPad|iPod|IEMobile|Opera Mini/i.test(ua);
+  return /Android|iPhone|iPad|iPod|IEMobile|Opera Mini|Tablet|Silk|PlayBook|Kindle/i.test(
+    ua
+  );
 }
 
 export function sanitizePostLoginPath(rawPath: string | null | undefined): string {
@@ -59,4 +76,20 @@ export function sanitizePostLoginPath(rawPath: string | null | undefined): strin
   if (!rawPath.startsWith("/") || rawPath.startsWith("//")) return "/dashboard";
   if (rawPath === "/login" || rawPath === "/signup") return "/dashboard";
   return rawPath;
+}
+
+/**
+ * Determines the safe destination after authentication completes:
+ * - New user (no Firestore profile yet) -> /complete-profile (onboarding)
+ * - Existing user without coupleId -> /connect
+ * - Existing connected user -> sanitized intended path (or /dashboard)
+ */
+export function resolvePostAuthDestination(params: {
+  hasProfile: boolean;
+  hasCoupleId: boolean;
+  storedPath?: string | null;
+}): string {
+  if (!params.hasProfile) return "/complete-profile";
+  if (!params.hasCoupleId) return "/connect";
+  return sanitizePostLoginPath(params.storedPath);
 }
