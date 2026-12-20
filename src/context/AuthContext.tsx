@@ -13,15 +13,23 @@ import {
   signInWithEmailAndPassword,
   createUserWithEmailAndPassword,
   signInWithPopup,
+  signInWithRedirect,
+  getRedirectResult,
   GoogleAuthProvider,
   OAuthProvider,
   signOut,
+  type AuthProvider as FirebaseAuthProvider,
   type User,
 } from "firebase/auth";
 import { getFirebaseAuth } from "@/lib/firebase";
 import { createUserProfile, getUserProfile } from "@/lib/firestore";
 import { unregisterFcmDeviceToken } from "@/lib/notifications/fcmClient";
-import { getFriendlyAuthErrorMessage } from "@/lib/authErrors";
+import {
+  getFirebaseAuthErrorCode,
+  getFriendlyAuthErrorMessage,
+  isLikelyMobileBrowser,
+  shouldFallbackToRedirect,
+} from "@/lib/authErrors";
 import type { UserProfile } from "@/types";
 import { usePathname } from "next/navigation";
 
@@ -69,6 +77,8 @@ export function AuthProvider({ children }: { children: ReactNode }) {
   const [profileError, setProfileError] = useState<string | null>(null);
   const [socialAuthError, setSocialAuthError] = useState<string | null>(null);
   const signupInProgress = useRef(false);
+  const socialAuthInProgress = useRef(false);
+  const redirectResultHandled = useRef(false);
 
   const pathname = usePathname();
   if (process.env.NODE_ENV !== "production") {
@@ -97,18 +107,56 @@ export function AuthProvider({ children }: { children: ReactNode }) {
 
   useEffect(() => {
     const auth = getFirebaseAuth();
+    let mounted = true;
+    let authStateReady = false;
+    let redirectReady = false;
+
+    const finishLoading = () => {
+      if (mounted && authStateReady && redirectReady && !signupInProgress.current) {
+        setLoading(false);
+      }
+    };
+
     const unsub = onAuthStateChanged(auth, async (u) => {
+      if (!mounted) return;
       setUser(u);
       if (u && !signupInProgress.current) {
         await fetchProfile(u.uid);
       } else if (!u) {
         setProfile(null);
       }
-      if (!signupInProgress.current) {
-        setLoading(false);
-      }
+      authStateReady = true;
+      finishLoading();
     });
-    return unsub;
+
+    if (!redirectResultHandled.current) {
+      redirectResultHandled.current = true;
+      getRedirectResult(auth)
+        .then(async (result) => {
+          if (!mounted || !result?.user) return;
+          setSocialAuthError(null);
+          setUser(result.user);
+          await fetchProfile(result.user.uid);
+        })
+        .catch((err) => {
+          if (!mounted) return;
+          const code = getFirebaseAuthErrorCode(err);
+          console.warn("[Auth] Redirect sign-in error:", code || "unknown");
+          setSocialAuthError(getFriendlyAuthErrorMessage(err));
+        })
+        .finally(() => {
+          redirectReady = true;
+          finishLoading();
+        });
+    } else {
+      redirectReady = true;
+      finishLoading();
+    }
+
+    return () => {
+      mounted = false;
+      unsub();
+    };
   }, []);
 
   const clearSocialAuthError = () => setSocialAuthError(null);
@@ -126,33 +174,65 @@ export function AuthProvider({ children }: { children: ReactNode }) {
     }
   };
 
-  const loginWithGoogle = async (): Promise<SocialLoginResult> => {
+  const runSocialAuth = async (provider: FirebaseAuthProvider): Promise<SocialLoginResult> => {
+    if (socialAuthInProgress.current) {
+      return { redirected: false };
+    }
+    socialAuthInProgress.current = true;
     setSocialAuthError(null);
+    const auth = getFirebaseAuth();
+
     try {
-      const provider = new GoogleAuthProvider();
-      provider.setCustomParameters({ prompt: "select_account" });
-      await signInWithPopup(getFirebaseAuth(), provider);
+      if (isLikelyMobileBrowser()) {
+        await signInWithRedirect(auth, provider);
+        return {
+          redirected: true,
+          message: "Redirecting you to secure sign-in...",
+        };
+      }
+
+      // Desktop: invoke V1 signInWithPopup synchronously in the user's click event.
+      await signInWithPopup(auth, provider);
       return { redirected: false };
     } catch (error) {
+      const code = getFirebaseAuthErrorCode(error);
+      console.warn("[Auth] Social sign-in error:", code || "unknown");
+
+      if (shouldFallbackToRedirect(error)) {
+        try {
+          await signInWithRedirect(auth, provider);
+          return {
+            redirected: true,
+            message: getFriendlyAuthErrorMessage(error),
+          };
+        } catch (redirectError) {
+          const redirectCode = getFirebaseAuthErrorCode(redirectError);
+          console.warn("[Auth] Redirect fallback error:", redirectCode || "unknown");
+          const message = getFriendlyAuthErrorMessage(redirectError);
+          setSocialAuthError(message);
+          throw new Error(message);
+        }
+      }
+
       const message = getFriendlyAuthErrorMessage(error);
       setSocialAuthError(message);
       throw new Error(message);
+    } finally {
+      socialAuthInProgress.current = false;
     }
   };
 
+  const loginWithGoogle = async (): Promise<SocialLoginResult> => {
+    const provider = new GoogleAuthProvider();
+    provider.setCustomParameters({ prompt: "select_account" });
+    return runSocialAuth(provider);
+  };
+
   const loginWithApple = async (): Promise<SocialLoginResult> => {
-    setSocialAuthError(null);
-    try {
-      const provider = new OAuthProvider("apple.com");
-      provider.addScope("email");
-      provider.addScope("name");
-      await signInWithPopup(getFirebaseAuth(), provider);
-      return { redirected: false };
-    } catch (error) {
-      const message = getFriendlyAuthErrorMessage(error);
-      setSocialAuthError(message);
-      throw new Error(message);
-    }
+    const provider = new OAuthProvider("apple.com");
+    provider.addScope("email");
+    provider.addScope("name");
+    return runSocialAuth(provider);
   };
 
   const signup = async (

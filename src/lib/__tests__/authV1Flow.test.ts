@@ -14,16 +14,19 @@ describe("V1-aligned authentication architecture", () => {
     assert.match(firebaseSrc, /if \(!auth\) \{\s*auth = getAuth\(getFirebaseApp\(\)\);\s*\}/);
   });
 
-  it("uses V1 signInWithPopup and simple onAuthStateChanged in src/context/AuthContext.tsx", () => {
+  it("uses V1 signInWithPopup on desktop, mobile-only signInWithRedirect, and onAuthStateChanged in src/context/AuthContext.tsx", () => {
     const authCtx = readFileSync(
       resolve(process.cwd(), "src/context/AuthContext.tsx"),
       "utf8"
     );
-    assert.match(authCtx, /signInWithPopup\(getFirebaseAuth\(\), provider\)/);
+    assert.match(authCtx, /signInWithPopup\(auth, provider\)/);
+    assert.match(authCtx, /if \(isLikelyMobileBrowser\(\)\)/);
+    assert.match(authCtx, /signInWithRedirect\(auth, provider\)/);
+    assert.match(authCtx, /getRedirectResult\(auth\)/);
+    assert.match(authCtx, /shouldFallbackToRedirect\(error\)/);
+    assert.match(authCtx, /socialAuthInProgress\.current/);
     assert.match(authCtx, /onAuthStateChanged\(auth, async \(u\) =>/);
     assert.match(authCtx, /getUserProfile\(uid\)/);
-    assert.doesNotMatch(authCtx, /signInWithRedirect/);
-    assert.doesNotMatch(authCtx, /getRedirectResult/);
     assert.doesNotMatch(authCtx, /setPersistence\(/);
     assert.doesNotMatch(authCtx, /authStateMachine/);
   });
