@@ -88,6 +88,37 @@ function createAppleProvider(): OAuthProvider {
   return provider;
 }
 
+const REDIRECT_RESULT_TIMEOUT_MS = 6000;
+const PROFILE_LOAD_TIMEOUT_MS = 8000;
+const AUTH_INIT_SAFETY_TIMEOUT_MS = 10000;
+
+class TimeoutError extends Error {
+  constructor(message: string) {
+    super(message);
+    this.name = "TimeoutError";
+  }
+}
+
+function withTimeout<T>(promise: Promise<T>, timeoutMs: number, label: string): Promise<T> {
+  let timer: ReturnType<typeof setTimeout> | null = null;
+  return new Promise<T>((resolve, reject) => {
+    timer = setTimeout(() => {
+      reject(new TimeoutError(`${label} timed out after ${timeoutMs}ms`));
+    }, timeoutMs);
+
+    promise.then(
+      (value) => {
+        if (timer) clearTimeout(timer);
+        resolve(value);
+      },
+      (err) => {
+        if (timer) clearTimeout(timer);
+        reject(err);
+      }
+    );
+  });
+}
+
 function logAuthStage(
   stage:
     | "GOOGLE_REDIRECT_RETURNED"
@@ -112,7 +143,9 @@ export function AuthProvider({ children }: { children: ReactNode }) {
   const socialAuthInProgress = useRef(false);
   const redirectResultHandled = useRef(false);
   const inFlightProfileUid = useRef<string | null>(null);
-  const inFlightProfilePromise = useRef<Promise<UserProfile | null> | null>(null);
+  const inFlightProfilePromise = useRef<Promise<{ profile: UserProfile | null; failed: boolean }> | null>(null);
+  const activeUidRef = useRef<string | null>(null);
+  const profileRequestSeqRef = useRef(0);
   const navigatedForUid = useRef<string | null>(null);
   const router = useRouter();
   const pathname = usePathname();
@@ -126,28 +159,56 @@ export function AuthProvider({ children }: { children: ReactNode }) {
     });
   }
 
-  const fetchProfile = async (uid: string) => {
+  const fetchProfile = async (
+    uid: string
+  ): Promise<{ profile: UserProfile | null; failed: boolean }> => {
     if (inFlightProfileUid.current === uid && inFlightProfilePromise.current) {
       return inFlightProfilePromise.current;
     }
+    const requestSeq = ++profileRequestSeqRef.current;
     inFlightProfileUid.current = uid;
     setProfileError(null);
     logAuthStage("PROFILE_LOAD_STARTED");
 
     const promise = (async () => {
       try {
-        const p = await getUserProfile(uid);
-        setProfile(p);
+        const p = await withTimeout(
+          getUserProfile(uid),
+          PROFILE_LOAD_TIMEOUT_MS,
+          "Profile load"
+        );
+        // Guard against late responses belonging to a previous/different user.
+        if (activeUidRef.current === uid && profileRequestSeqRef.current === requestSeq) {
+          setProfile(p);
+          setProfileError(null);
+        }
         logAuthStage("PROFILE_LOAD_COMPLETED", { hasProfile: Boolean(p) });
-        return p;
+        return { profile: p, failed: false };
       } catch (err) {
-        const msg = err instanceof Error ? err.message : String(err);
-        setProfileError(msg);
-        setProfile(null);
-        logAuthStage("PROFILE_LOAD_COMPLETED", { hasProfile: false, failed: true });
-        return null;
+        const isTimeout = err instanceof TimeoutError;
+        const msg = isTimeout
+          ? "Loading your profile took too long. Please check your connection and retry."
+          : err instanceof Error
+            ? err.message
+            : "Could not load your profile. Please retry.";
+        if (activeUidRef.current === uid && profileRequestSeqRef.current === requestSeq) {
+          setProfileError(msg);
+          // Do not overwrite an already-loaded valid profile on a transient retry timeout.
+          if (!isTimeout) {
+            setProfile(null);
+          }
+        }
+        logAuthStage("PROFILE_LOAD_COMPLETED", {
+          hasProfile: false,
+          failed: true,
+          timeout: isTimeout,
+        });
+        return { profile: null, failed: true };
       } finally {
-        if (inFlightProfileUid.current === uid) {
+        if (
+          inFlightProfileUid.current === uid &&
+          profileRequestSeqRef.current === requestSeq
+        ) {
           inFlightProfileUid.current = null;
           inFlightProfilePromise.current = null;
         }
@@ -163,12 +224,25 @@ export function AuthProvider({ children }: { children: ReactNode }) {
     let mounted = true;
     let authStateReady = false;
     let redirectReady = false;
+    let initSafetyTimer: ReturnType<typeof setTimeout> | null = null;
 
     const finalizeLoadingIfReady = () => {
       if (mounted && authStateReady && redirectReady && !signupInProgress.current) {
+        if (initSafetyTimer) {
+          clearTimeout(initSafetyTimer);
+          initSafetyTimer = null;
+        }
         setLoading(false);
       }
     };
+
+    // 10s initialization safety net: prevents an infinite spinner without treating
+    // an unresolved auth state as signed out.
+    initSafetyTimer = setTimeout(() => {
+      if (mounted && !signupInProgress.current) {
+        setLoading(false);
+      }
+    }, AUTH_INIT_SAFETY_TIMEOUT_MS);
 
     // Ensure local persistence is configured without blocking the initial popup gesture.
     setPersistence(auth, browserLocalPersistence).catch(() => {
@@ -178,12 +252,17 @@ export function AuthProvider({ children }: { children: ReactNode }) {
     const unsub = onAuthStateChanged(auth, async (u) => {
       if (!mounted) return;
       logAuthStage("AUTH_STATE_CHANGED", { hasUser: Boolean(u) });
+      activeUidRef.current = u?.uid ?? null;
       setUser(u);
       if (u && !signupInProgress.current) {
         await fetchProfile(u.uid);
       } else if (!u) {
+        profileRequestSeqRef.current++;
+        inFlightProfileUid.current = null;
+        inFlightProfilePromise.current = null;
         navigatedForUid.current = null;
         setProfile(null);
+        setProfileError(null);
       }
       authStateReady = true;
       finalizeLoadingIfReady();
@@ -198,7 +277,11 @@ export function AuthProvider({ children }: { children: ReactNode }) {
         logAuthStage("GOOGLE_REDIRECT_RETURNED");
       }
 
-      getRedirectResult(auth)
+      withTimeout(
+        getRedirectResult(auth),
+        REDIRECT_RESULT_TIMEOUT_MS,
+        "Google redirect result"
+      )
         .then(async (result) => {
           if (!mounted) return;
           const storedPath =
@@ -219,9 +302,23 @@ export function AuthProvider({ children }: { children: ReactNode }) {
             return;
           }
 
+          // Ignore a stale redirect result if a different user is already active.
+          if (
+            activeUidRef.current &&
+            activeUidRef.current !== result.user.uid
+          ) {
+            return;
+          }
+
+          activeUidRef.current = result.user.uid;
           setSocialAuthError(null);
           setUser(result.user);
-          const loadedProfile = await fetchProfile(result.user.uid);
+          const { profile: loadedProfile, failed } = await fetchProfile(result.user.uid);
+          // Never redirect on a timeout or network failure — only on a confirmed profile state.
+          if (failed) {
+            return;
+          }
+
           const target = resolvePostAuthDestination({
             hasProfile: Boolean(loadedProfile),
             hasCoupleId: Boolean(loadedProfile?.coupleId),
@@ -237,6 +334,14 @@ export function AuthProvider({ children }: { children: ReactNode }) {
         })
         .catch((err) => {
           if (!mounted) return;
+          if (err instanceof TimeoutError) {
+            // Allow onAuthStateChanged to authenticate the user independently if delayed.
+            logAuthStage("REDIRECT_RESULT_RECEIVED", {
+              hasUser: false,
+              timeout: true,
+            });
+            return;
+          }
           setSocialAuthError(getFriendlyAuthErrorMessage(err));
           if (typeof window !== "undefined") {
             sessionStorage.removeItem(AUTH_REDIRECT_PENDING_KEY);
@@ -254,6 +359,10 @@ export function AuthProvider({ children }: { children: ReactNode }) {
 
     return () => {
       mounted = false;
+      if (initSafetyTimer) {
+        clearTimeout(initSafetyTimer);
+        initSafetyTimer = null;
+      }
       unsub();
     };
     // eslint-disable-next-line react-hooks/exhaustive-deps
