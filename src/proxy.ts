@@ -39,7 +39,7 @@ export function proxy(request: NextRequest) {
 export const config = {
   matcher: [
     {
-      source: "/((?!_next/static|_next/image|favicon.ico|apple-icon.png|og-preview.png|firebase-messaging-sw.js).*)",
+      source: "/((?!_next/static|_next/image|favicon.ico|apple-icon.png|og-preview.png|firebase-messaging-sw.js|__/auth/).*)",
     },
   ],
 };

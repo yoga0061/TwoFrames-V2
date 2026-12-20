@@ -88,6 +88,20 @@ function createAppleProvider(): OAuthProvider {
   return provider;
 }
 
+function logAuthStage(
+  stage:
+    | "GOOGLE_REDIRECT_RETURNED"
+    | "REDIRECT_RESULT_RECEIVED"
+    | "AUTH_STATE_CHANGED"
+    | "PROFILE_LOAD_STARTED"
+    | "PROFILE_LOAD_COMPLETED"
+    | "DESTINATION_RESOLVED"
+    | "ROUTER_REPLACE_EXECUTED",
+  meta?: Record<string, string | boolean>
+) {
+  console.info("[AuthFlow]", stage, meta || {});
+}
+
 export function AuthProvider({ children }: { children: ReactNode }) {
   const [user, setUser] = useState<User | null>(null);
   const [profile, setProfile] = useState<UserProfile | null>(null);
@@ -97,6 +111,9 @@ export function AuthProvider({ children }: { children: ReactNode }) {
   const signupInProgress = useRef(false);
   const socialAuthInProgress = useRef(false);
   const redirectResultHandled = useRef(false);
+  const inFlightProfileUid = useRef<string | null>(null);
+  const inFlightProfilePromise = useRef<Promise<UserProfile | null> | null>(null);
+  const navigatedForUid = useRef<string | null>(null);
   const router = useRouter();
   const pathname = usePathname();
   if (process.env.NODE_ENV !== "production") {
@@ -110,17 +127,35 @@ export function AuthProvider({ children }: { children: ReactNode }) {
   }
 
   const fetchProfile = async (uid: string) => {
-    setProfileError(null);
-    try {
-      const p = await getUserProfile(uid);
-      setProfile(p);
-      return p;
-    } catch (err) {
-      const msg = err instanceof Error ? err.message : String(err);
-      setProfileError(msg);
-      setProfile(null);
-      return null;
+    if (inFlightProfileUid.current === uid && inFlightProfilePromise.current) {
+      return inFlightProfilePromise.current;
     }
+    inFlightProfileUid.current = uid;
+    setProfileError(null);
+    logAuthStage("PROFILE_LOAD_STARTED");
+
+    const promise = (async () => {
+      try {
+        const p = await getUserProfile(uid);
+        setProfile(p);
+        logAuthStage("PROFILE_LOAD_COMPLETED", { hasProfile: Boolean(p) });
+        return p;
+      } catch (err) {
+        const msg = err instanceof Error ? err.message : String(err);
+        setProfileError(msg);
+        setProfile(null);
+        logAuthStage("PROFILE_LOAD_COMPLETED", { hasProfile: false, failed: true });
+        return null;
+      } finally {
+        if (inFlightProfileUid.current === uid) {
+          inFlightProfileUid.current = null;
+          inFlightProfilePromise.current = null;
+        }
+      }
+    })();
+
+    inFlightProfilePromise.current = promise;
+    return promise;
   };
 
   useEffect(() => {
@@ -142,10 +177,12 @@ export function AuthProvider({ children }: { children: ReactNode }) {
 
     const unsub = onAuthStateChanged(auth, async (u) => {
       if (!mounted) return;
+      logAuthStage("AUTH_STATE_CHANGED", { hasUser: Boolean(u) });
       setUser(u);
       if (u && !signupInProgress.current) {
         await fetchProfile(u.uid);
       } else if (!u) {
+        navigatedForUid.current = null;
         setProfile(null);
       }
       authStateReady = true;
@@ -154,29 +191,32 @@ export function AuthProvider({ children }: { children: ReactNode }) {
 
     if (!redirectResultHandled.current) {
       redirectResultHandled.current = true;
+      const hadPendingRedirectAtMount =
+        typeof window !== "undefined" &&
+        sessionStorage.getItem(AUTH_REDIRECT_PENDING_KEY) === "1";
+      if (hadPendingRedirectAtMount) {
+        logAuthStage("GOOGLE_REDIRECT_RETURNED");
+      }
+
       getRedirectResult(auth)
         .then(async (result) => {
           if (!mounted) return;
-          const hadPendingRedirect =
-            typeof window !== "undefined" &&
-            sessionStorage.getItem(AUTH_REDIRECT_PENDING_KEY) === "1";
-
           const storedPath =
             typeof window !== "undefined"
               ? sessionStorage.getItem(AUTH_REDIRECT_PATH_KEY)
               : null;
 
-          if (!result?.user) {
-            if (hadPendingRedirect && typeof window !== "undefined") {
-              sessionStorage.removeItem(AUTH_REDIRECT_PENDING_KEY);
-              sessionStorage.removeItem(AUTH_REDIRECT_PATH_KEY);
-            }
-            return;
-          }
+          logAuthStage("REDIRECT_RESULT_RECEIVED", {
+            hasUser: Boolean(result?.user),
+          });
 
           if (typeof window !== "undefined") {
             sessionStorage.removeItem(AUTH_REDIRECT_PENDING_KEY);
             sessionStorage.removeItem(AUTH_REDIRECT_PATH_KEY);
+          }
+
+          if (!result?.user) {
+            return;
           }
 
           setSocialAuthError(null);
@@ -187,7 +227,11 @@ export function AuthProvider({ children }: { children: ReactNode }) {
             hasCoupleId: Boolean(loadedProfile?.coupleId),
             storedPath,
           });
-          if (target !== pathname) {
+          logAuthStage("DESTINATION_RESOLVED", { target });
+
+          if (target !== pathname && navigatedForUid.current !== result.user.uid) {
+            navigatedForUid.current = result.user.uid;
+            logAuthStage("ROUTER_REPLACE_EXECUTED", { target });
             router.replace(target);
           }
         })
