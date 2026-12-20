@@ -1,6 +1,6 @@
 import type { NextConfig } from "next";
 
-const SECURITY_HEADERS = [
+const BASE_SECURITY_HEADERS = [
   {
     key: "Strict-Transport-Security",
     value: "max-age=63072000; includeSubDomains; preload",
@@ -10,12 +10,22 @@ const SECURITY_HEADERS = [
     value: "same-origin-allow-popups",
   },
   { key: "X-Content-Type-Options", value: "nosniff" },
-  { key: "X-Frame-Options", value: "DENY" },
   { key: "Referrer-Policy", value: "strict-origin-when-cross-origin" },
   {
     key: "Permissions-Policy",
     value: "camera=(self), microphone=(self), geolocation=(), payment=()",
   },
+];
+
+const SECURITY_HEADERS = [
+  ...BASE_SECURITY_HEADERS,
+  { key: "X-Frame-Options", value: "DENY" },
+];
+
+const FIREBASE_AUTH_IFRAME_HEADERS = [
+  ...BASE_SECURITY_HEADERS,
+  { key: "X-Frame-Options", value: "SAMEORIGIN" },
+  { key: "Content-Security-Policy", value: "frame-ancestors 'self'" },
 ];
 
 const nextConfig: NextConfig = {
@@ -42,8 +52,13 @@ const nextConfig: NextConfig = {
   async headers() {
     return [
       {
-        source: "/(.*)",
+        // Exclude /__/auth/iframe so Firebase Auth's hidden same-origin AuthRelay iframe is not blocked by X-Frame-Options: DENY.
+        source: "/((?!__/auth/iframe$).*)",
         headers: SECURITY_HEADERS,
+      },
+      {
+        source: "/__/auth/iframe",
+        headers: FIREBASE_AUTH_IFRAME_HEADERS,
       },
     ];
   },
