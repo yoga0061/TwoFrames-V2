@@ -1,0 +1,128 @@
+import { describe, it } from "node:test";
+import assert from "node:assert/strict";
+import {
+  isAuthPending,
+  isProfileResponseCurrent,
+  resolveGuardAction,
+  type AuthLifecycleStatus,
+} from "../authStateMachine.ts";
+
+describe("authStateMachine", () => {
+  it("keeps all pending/unresolved states waiting and NEVER treats them as signed out", () => {
+    const pending: AuthLifecycleStatus[] = [
+      "INITIALIZING",
+      "AUTHENTICATING",
+      "AUTHENTICATED",
+      "LOADING_PROFILE",
+    ];
+    for (const status of pending) {
+      assert.equal(isAuthPending(status), true);
+      assert.deepEqual(
+        resolveGuardAction({ guard: "protected", status, hasProfile: false, hasCoupleId: false }),
+        { action: "wait" }
+      );
+      assert.deepEqual(
+        resolveGuardAction({ guard: "guest", status, hasProfile: false, hasCoupleId: false }),
+        { action: "wait" }
+      );
+      assert.deepEqual(
+        resolveGuardAction({ guard: "connect", status, hasProfile: false, hasCoupleId: false }),
+        { action: "wait" }
+      );
+      assert.deepEqual(
+        resolveGuardAction({ guard: "complete_profile", status, hasProfile: false, hasCoupleId: false }),
+        { action: "wait" }
+      );
+    }
+  });
+
+  it("never redirects authenticated users to /login or /complete-profile on PROFILE_ERROR", () => {
+    for (const guard of ["protected", "guest", "connect", "complete_profile"] as const) {
+      assert.deepEqual(
+        resolveGuardAction({ guard, status: "PROFILE_ERROR", hasProfile: false, hasCoupleId: false }),
+        { action: "error" }
+      );
+    }
+  });
+
+  it("routes SIGNED_OUT users cleanly without loops", () => {
+    assert.deepEqual(
+      resolveGuardAction({ guard: "guest", status: "SIGNED_OUT", hasProfile: false, hasCoupleId: false }),
+      { action: "allow" }
+    );
+    for (const guard of ["protected", "connect", "complete_profile"] as const) {
+      assert.deepEqual(
+        resolveGuardAction({ guard, status: "SIGNED_OUT", hasProfile: false, hasCoupleId: false }),
+        { action: "redirect", target: "/login" }
+      );
+    }
+  });
+
+  it("routes new users without profile to /complete-profile", () => {
+    assert.deepEqual(
+      resolveGuardAction({ guard: "guest", status: "PROFILE_READY", hasProfile: false, hasCoupleId: false }),
+      { action: "redirect", target: "/complete-profile" }
+    );
+    assert.deepEqual(
+      resolveGuardAction({ guard: "protected", status: "PROFILE_READY", hasProfile: false, hasCoupleId: false }),
+      { action: "redirect", target: "/complete-profile" }
+    );
+    assert.deepEqual(
+      resolveGuardAction({ guard: "complete_profile", status: "PROFILE_READY", hasProfile: false, hasCoupleId: false }),
+      { action: "allow" }
+    );
+  });
+
+  it("routes existing unconnected users to /connect", () => {
+    assert.deepEqual(
+      resolveGuardAction({ guard: "guest", status: "PROFILE_READY", hasProfile: true, hasCoupleId: false }),
+      { action: "redirect", target: "/connect" }
+    );
+    assert.deepEqual(
+      resolveGuardAction({ guard: "complete_profile", status: "PROFILE_READY", hasProfile: true, hasCoupleId: false }),
+      { action: "redirect", target: "/connect" }
+    );
+    assert.deepEqual(
+      resolveGuardAction({ guard: "connect", status: "PROFILE_READY", hasProfile: true, hasCoupleId: false }),
+      { action: "allow" }
+    );
+  });
+
+  it("routes existing connected users to /dashboard and allows protected routes", () => {
+    assert.deepEqual(
+      resolveGuardAction({ guard: "guest", status: "PROFILE_READY", hasProfile: true, hasCoupleId: true }),
+      { action: "redirect", target: "/dashboard" }
+    );
+    assert.deepEqual(
+      resolveGuardAction({ guard: "connect", status: "PROFILE_READY", hasProfile: true, hasCoupleId: true }),
+      { action: "redirect", target: "/dashboard" }
+    );
+    assert.deepEqual(
+      resolveGuardAction({ guard: "complete_profile", status: "PROFILE_READY", hasProfile: true, hasCoupleId: true }),
+      { action: "redirect", target: "/dashboard" }
+    );
+    assert.deepEqual(
+      resolveGuardAction({ guard: "protected", status: "PROFILE_READY", hasProfile: true, hasCoupleId: true }),
+      { action: "allow" }
+    );
+  });
+
+  it("rejects stale profile responses from previous users, sign-outs, or older requests", () => {
+    assert.equal(
+      isProfileResponseCurrent({ activeUid: "u1", responseUid: "u1", currentSeq: 3, responseSeq: 3 }),
+      true
+    );
+    assert.equal(
+      isProfileResponseCurrent({ activeUid: "u2", responseUid: "u1", currentSeq: 3, responseSeq: 3 }),
+      false
+    );
+    assert.equal(
+      isProfileResponseCurrent({ activeUid: null, responseUid: "u1", currentSeq: 3, responseSeq: 3 }),
+      false
+    );
+    assert.equal(
+      isProfileResponseCurrent({ activeUid: "u1", responseUid: "u1", currentSeq: 4, responseSeq: 3 }),
+      false
+    );
+  });
+});

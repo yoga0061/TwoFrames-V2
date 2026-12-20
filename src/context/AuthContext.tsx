@@ -35,6 +35,10 @@ import {
   sanitizePostLoginPath,
   shouldFallbackToRedirect,
 } from "@/lib/authErrors";
+import {
+  isProfileResponseCurrent,
+  type AuthLifecycleStatus,
+} from "@/lib/authStateMachine";
 import type { UserProfile } from "@/types";
 import { usePathname, useRouter } from "next/navigation";
 
@@ -47,6 +51,7 @@ interface AuthContextType {
   user: User | null;
   profile: UserProfile | null;
   loading: boolean;
+  authStatus: AuthLifecycleStatus;
   profileError: string | null;
   socialAuthError: string | null;
   clearSocialAuthError: () => void;
@@ -69,6 +74,7 @@ interface AuthContextType {
   }) => Promise<void>;
   logout: () => Promise<void>;
   refreshProfile: () => Promise<void>;
+  retryProfileLoad: () => Promise<void>;
   registerVerifiedUrls: (urls: string[]) => void;
   isUrlVerified: (url: string) => boolean;
 }
@@ -137,6 +143,7 @@ export function AuthProvider({ children }: { children: ReactNode }) {
   const [user, setUser] = useState<User | null>(null);
   const [profile, setProfile] = useState<UserProfile | null>(null);
   const [loading, setLoading] = useState(true);
+  const [authStatus, setAuthStatus] = useState<AuthLifecycleStatus>("INITIALIZING");
   const [profileError, setProfileError] = useState<string | null>(null);
   const [socialAuthError, setSocialAuthError] = useState<string | null>(null);
   const signupInProgress = useRef(false);
@@ -152,6 +159,7 @@ export function AuthProvider({ children }: { children: ReactNode }) {
   if (process.env.NODE_ENV !== "production") {
     console.log("[AuthContext] Render logs:", {
       loading,
+      authStatus,
       user: user ? user.uid : null,
       profile: profile ? "Exists" : null,
       pathname,
@@ -167,6 +175,7 @@ export function AuthProvider({ children }: { children: ReactNode }) {
     }
     const requestSeq = ++profileRequestSeqRef.current;
     inFlightProfileUid.current = uid;
+    setAuthStatus("LOADING_PROFILE");
     setProfileError(null);
     logAuthStage("PROFILE_LOAD_STARTED");
 
@@ -178,9 +187,17 @@ export function AuthProvider({ children }: { children: ReactNode }) {
           "Profile load"
         );
         // Guard against late responses belonging to a previous/different user.
-        if (activeUidRef.current === uid && profileRequestSeqRef.current === requestSeq) {
+        if (
+          isProfileResponseCurrent({
+            activeUid: activeUidRef.current,
+            responseUid: uid,
+            currentSeq: profileRequestSeqRef.current,
+            responseSeq: requestSeq,
+          })
+        ) {
           setProfile(p);
           setProfileError(null);
+          setAuthStatus("PROFILE_READY");
         }
         logAuthStage("PROFILE_LOAD_COMPLETED", { hasProfile: Boolean(p) });
         return { profile: p, failed: false };
@@ -191,12 +208,20 @@ export function AuthProvider({ children }: { children: ReactNode }) {
           : err instanceof Error
             ? err.message
             : "Could not load your profile. Please retry.";
-        if (activeUidRef.current === uid && profileRequestSeqRef.current === requestSeq) {
+        if (
+          isProfileResponseCurrent({
+            activeUid: activeUidRef.current,
+            responseUid: uid,
+            currentSeq: profileRequestSeqRef.current,
+            responseSeq: requestSeq,
+          })
+        ) {
           setProfileError(msg);
           // Do not overwrite an already-loaded valid profile on a transient retry timeout.
           if (!isTimeout) {
             setProfile(null);
           }
+          setAuthStatus("PROFILE_ERROR");
         }
         logAuthStage("PROFILE_LOAD_COMPLETED", {
           hasProfile: false,
@@ -255,6 +280,7 @@ export function AuthProvider({ children }: { children: ReactNode }) {
       activeUidRef.current = u?.uid ?? null;
       setUser(u);
       if (u && !signupInProgress.current) {
+        setAuthStatus("AUTHENTICATED");
         await fetchProfile(u.uid);
       } else if (!u) {
         profileRequestSeqRef.current++;
@@ -263,6 +289,7 @@ export function AuthProvider({ children }: { children: ReactNode }) {
         navigatedForUid.current = null;
         setProfile(null);
         setProfileError(null);
+        setAuthStatus("SIGNED_OUT");
       }
       authStateReady = true;
       finalizeLoadingIfReady();
@@ -313,6 +340,7 @@ export function AuthProvider({ children }: { children: ReactNode }) {
           activeUidRef.current = result.user.uid;
           setSocialAuthError(null);
           setUser(result.user);
+          setAuthStatus("AUTHENTICATED");
           const { profile: loadedProfile, failed } = await fetchProfile(result.user.uid);
           // Never redirect on a timeout or network failure — only on a confirmed profile state.
           if (failed) {
@@ -398,6 +426,7 @@ export function AuthProvider({ children }: { children: ReactNode }) {
     }
     socialAuthInProgress.current = true;
     setSocialAuthError(null);
+    setAuthStatus("AUTHENTICATING");
     const auth = getFirebaseAuth();
 
     try {
@@ -425,11 +454,13 @@ export function AuthProvider({ children }: { children: ReactNode }) {
         } catch (redirectError) {
           const message = getFriendlyAuthErrorMessage(redirectError);
           setSocialAuthError(message);
+          setAuthStatus(activeUidRef.current ? "AUTHENTICATED" : "SIGNED_OUT");
           throw new Error(message);
         }
       }
       const message = getFriendlyAuthErrorMessage(error);
       setSocialAuthError(message);
+      setAuthStatus(activeUidRef.current ? "AUTHENTICATED" : "SIGNED_OUT");
       throw new Error(message);
     } finally {
       socialAuthInProgress.current = false;
@@ -460,6 +491,8 @@ export function AuthProvider({ children }: { children: ReactNode }) {
       const newProfile = await createUserProfile(cred.user.uid, { ...profileData, email });
       setUser(cred.user);
       setProfile(newProfile);
+      setProfileError(null);
+      setAuthStatus("PROFILE_READY");
     } finally {
       signupInProgress.current = false;
       setLoading(false);
@@ -479,6 +512,8 @@ export function AuthProvider({ children }: { children: ReactNode }) {
         email: user.email || "",
       });
       setProfile(newProfile);
+      setProfileError(null);
+      setAuthStatus("PROFILE_READY");
     } finally {
       signupInProgress.current = false;
     }
@@ -489,7 +524,10 @@ export function AuthProvider({ children }: { children: ReactNode }) {
       await unregisterFcmDeviceToken(user.uid).catch(() => {});
     }
     await signOut(getFirebaseAuth());
+    activeUidRef.current = null;
     setProfile(null);
+    setProfileError(null);
+    setAuthStatus("SIGNED_OUT");
   };
 
   const verifiedUrlsRef = useRef<Set<string>>(new Set());
@@ -508,12 +546,17 @@ export function AuthProvider({ children }: { children: ReactNode }) {
     if (user) await fetchProfile(user.uid);
   };
 
+  const retryProfileLoad = async () => {
+    if (user) await fetchProfile(user.uid);
+  };
+
   return (
     <AuthContext.Provider
       value={{
         user,
         profile,
         loading,
+        authStatus,
         profileError,
         socialAuthError,
         clearSocialAuthError,
@@ -524,6 +567,7 @@ export function AuthProvider({ children }: { children: ReactNode }) {
         completeProfile,
         logout,
         refreshProfile,
+        retryProfileLoad,
         registerVerifiedUrls,
         isUrlVerified,
       }}
